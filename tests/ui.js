@@ -126,14 +126,15 @@ async function run(browser, file) {
     await page.click('#sim-run');
     const painted = await page.$eval('#wave', c => new Set(new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer)).size);
     assert.ok(painted > 10, '波形是空白的');
-    const r = await page.$eval('#wave', e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width]; });
+    const r = await page.$eval('#wave', e => { const b = e.getBoundingClientRect(); return [b.x, b.y]; });
     await page.click('#wave-fit');
-    await page.mouse.click(r[0] + 120, r[1] + 40);
-    await page.mouse.move(r[0] + r[2] / 2, r[1] + 40);
+    await page.mouse.click(r[0] + 85, r[1] + 40);
+    await page.mouse.move(r[0] + 100, r[1] + 40);
     assert.match(await text('#wave-info'), /游標.*和基準線相差/);
     await page.click('[data-out=tb]');
     assert.match(await text('#code'), /pb\[0\] = 1;[\s\S]*check\(4'd1/);
     await page.click('[data-out=top]');
+    await page.click('#sim-run');
   });
   await step('模擬：停不下來的設計會提醒', async () => {
     await page.evaluate(() => { FSM.store.replace({ states: [{ trans: [{ cond: [], to: 1 }] }, { trans: [{ cond: [], to: 0 }] }] }); });
