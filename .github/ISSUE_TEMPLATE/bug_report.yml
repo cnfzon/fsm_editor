@@ -1,0 +1,22 @@
+name: 回報問題
+description: 編輯器或產生的 Verilog 不如預期
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生了什麼事
+      description: 做了哪些操作、看到什麼、原本預期是什麼
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: 設計的 JSON
+      description: 在編輯器按「存檔與載入」→「複製 JSON」
+      render: json
+  - type: input
+    id: env
+    attributes:
+      label: 瀏覽器或合成工具的版本
+      placeholder: 例：Chrome 140、ISE 14.7

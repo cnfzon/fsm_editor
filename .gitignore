@@ -1,0 +1,11 @@
+# 產出
+/build/
+/dist/
+node_modules/
+
+# 本機設定
+.claude/settings.local.json
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

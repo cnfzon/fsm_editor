@@ -1,0 +1,15 @@
+name: 功能或範例建議
+description: 想要的新功能、新範例或支援的開發板
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: 你想做什麼
+      description: 描述遇到的情況，例如課堂題目或板子型號
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 建議的做法

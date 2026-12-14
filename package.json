@@ -1,0 +1,15 @@
+{
+  "name": "fsm-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Draw a finite state machine, get synthesizable Verilog for the Xilinx SP601 board",
+  "license": "MIT",
+  "repository": "github:cnfzon/fsm_editor",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "sim": "node scripts/simulate.js",
+    "build": "node scripts/build.js",
+    "export": "node scripts/export-verilog.js"
+  }
+}
