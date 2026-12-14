@@ -47,9 +47,9 @@ let broken = 0;
 for (const c of tbs) {
   const [dut, tb, out] = ['top.v', 'tb_top.v', 'tb.vvp'].map(x => path.join(tmp, `${c.name}.${x}`));
   fs.writeFileSync(dut, c.dut);
-  fs.writeFileSync(tb, c.tb.replace('$dumpfile("fsm.vcd")', '$dumpfile("/dev/null")'));
+  fs.writeFileSync(tb, c.tb);
   run('iverilog', ['-g2001', '-Wall', '-s', 'tb_top', '-o', out, tb, dut]);
-  const log = run('vvp', ['-n', out]);
+  const log = run('vvp', ['-n', out, '-none']);     // -none：不要寫 VCD 檔
   if (!/^PASS/m.test(log)) { broken++; console.log(`FAIL 匯出的 testbench ${c.name}：\n${log.split('\n').slice(0, 5).join('\n')}`); }
 }
 console.log(`${broken ? 'FAIL' : 'ok  '} 匯出的 testbench：${tbs.length - broken}/${tbs.length} 個設計通過`);
