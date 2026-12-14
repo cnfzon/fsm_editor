@@ -1,5 +1,5 @@
 /*
- * 右側設定面板：「狀態」與「全域」兩個分頁。
+ * 右側設定面板：「狀態」與「全域」分頁，並負責切換到「模擬」分頁（simpanel.js）。
  * 每個控制項用 data-* 標明它改的是模型的哪個欄位，事件統一在最下面處理。
  */
 (function (root) {
@@ -98,12 +98,22 @@ function focusSelector(el) {
 }
 function render() {
   const a = box.contains(document.activeElement) ? focusSelector(document.activeElement) : null;
-  box.innerHTML = tab === 'state' ? stateTab() : globalTab();
-  ['state', 'global'].forEach(t => $('itab-' + t).setAttribute('aria-selected', String(t === tab)));
-  box.setAttribute('aria-labelledby', 'itab-' + tab);
+  $('sim').hidden = tab !== 'sim';
+  box.hidden = tab === 'sim';
+  if (tab !== 'sim') {
+    box.innerHTML = tab === 'state' ? stateTab() : globalTab();
+    box.setAttribute('aria-labelledby', 'itab-' + tab);
+  }
+  ['state', 'global', 'sim'].forEach(t => $('itab-' + t).setAttribute('aria-selected', String(t === tab)));
   if (a) { const el = box.querySelector(a); if (el) el.focus({ preventScroll: true }); }
 }
-function show(t) { if (tab !== t) { tab = t; render(); box.scrollTop = 0; } }
+function show(t) {
+  if (tab === t) return;
+  tab = t;
+  render();
+  box.scrollTop = 0;
+  FSM.simpanel.setShown(t === 'sim');
+}
 /* 把標示中的跳轉捲進可見範圍 */
 function reveal() { const c = box.querySelector('.card.hit'); if (c) c.scrollIntoView({ block: 'nearest' }); }
 

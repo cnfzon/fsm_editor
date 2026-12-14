@@ -10,13 +10,15 @@
 | `js/board-sp601.js` | 板子外殼（`module top` 等）和 `top.ucf` 的原文 | 否 |
 | `js/verilog.js` | 設計 → Verilog | 否 |
 | `js/analyse.js` | 設計檢查 | 否 |
+| `js/simulator.js` | 執行設計的模擬器 | 否 |
 | `js/examples.js` | 內建範例 | 否 |
 | `js/store.js` | 目前的設計、選取、復原與重做、瀏覽器存檔 | 只用 localStorage |
 | `js/canvas.js` | 狀態圖畫布 | 是 |
+| `js/simpanel.js` | 「模擬」分頁：畫面上的按鈕、開關、LED 和跳轉紀錄 | 是 |
 | `js/inspector.js` | 右側設定面板 | 是 |
 | `js/app.js` | 輸出區、工具列、對話框、啟動 | 是 |
 
-前五個檔案由瀏覽器和 Node 共用。測試與腳本透過 `scripts/load-core.js` 載入它們。
+前六個檔案由瀏覽器和 Node 共用。測試與腳本透過 `scripts/load-core.js` 載入它們。
 
 ## 資料流
 
@@ -43,12 +45,31 @@
 - 設定和清除旗標同時發生時，以清除為準。
 - `cnt_op` 和 `restart` 只在設計用得到時才產生，讓簡單的設計保持好讀。
 
+## 模擬器
+
+`simulator.js` 分兩層：
+
+- `clock()` 對應 `module app` 的一個 clock，暫存器和更新順序都相同。**改了產生器的行為，這裡也要一起改。**
+- `step()` 給畫面使用，一次前進 10 ms：先處理輸入變化，再送一個 `tick`，每次都跑到暫存器不再改變為止。跑了 64 個 clock 還停不下來，就標示 `busy` 並提醒使用者。
+
+`npm run sim` 會把同一組隨機輸入送進 `clock()` 和產生的 Verilog，逐拍比較 state、t、cnt、旗標和 LED。亂數種子是固定的，所以失敗可以重現。
+
 ## 測試
 
-- `tests/core.test.js`：產生器、匯入、檢查和全部範例。
+- `tests/core.test.js`：產生器、匯入、檢查、模擬器和全部範例。
+- `tests/ui.js`：用 Chrome 操作開發版和單檔版。
 - `tests/sim/`：Verilog testbench，檔名就是範例的 id。除了 `led_toggle.v` 走完整的 `top`，其他都直接驅動 `app`，讓 1 個 clock 等於 10 ms。
 
-CI 會跑單元測試、用 Icarus Verilog 編譯全部範例、執行 testbench，並建置單檔版。
+- `scripts/cosim.js`：模擬器與 Verilog 的逐拍比對。
+
+CI 會執行以上全部測試。
+
+## 發版
+
+1. 更新 `package.json` 的版本和 `CHANGELOG.md`，合併到 `main`。
+2. 推送同版號的標籤，例如 `git tag v1.1.0 && git push origin v1.1.0`。
+
+`release.yml` 會重跑測試，通過後建立 release 並附上單檔版。線上版由 GitHub Pages 直接發布 `main`，不需要另外操作。
 
 ## 支援其他開發板
 

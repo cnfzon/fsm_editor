@@ -1,14 +1,18 @@
-/* 用 Icarus Verilog 編譯全部範例，並執行 tests/sim 的 testbench。需要 PATH 裡有 iverilog 和 vvp。 */
+/*
+ * 用 Icarus Verilog 編譯全部範例、執行 tests/sim 的 testbench，再逐拍比對模擬器和 Verilog。
+ * 需要 PATH 裡有 iverilog 和 vvp。
+ */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 require('./export-verilog');
+const cosim = require('./cosim');
 
 const root = path.join(__dirname, '..');
 const gen = path.join(root, 'build', 'verilog');
 const sim = path.join(root, 'tests', 'sim');
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'inherit'] });
 
 for (const f of fs.readdirSync(gen).filter(f => f.endsWith('.v'))) {
   run('iverilog', ['-g2001', '-Wall', '-Wno-timescale', '-t', 'null', '-s', 'top', path.join(gen, f)]);
@@ -22,4 +26,19 @@ for (const f of fs.readdirSync(sim).filter(f => f.endsWith('.v'))) {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${f}${ok ? '' : '\n' + log}`);
 }
+
+const tmp = path.join(root, 'build', 'cosim');
+fs.mkdirSync(tmp, { recursive: true });
+const cases = cosim.cases();
+let differ = 0;
+for (const c of cases) {
+  const [dut, tb, out] = ['dut.v', 'tb.v', 'out.vvp'].map(x => path.join(tmp, `${c.name}.${x}`));
+  fs.writeFileSync(dut, c.dut);
+  fs.writeFileSync(tb, c.tb);
+  run('iverilog', ['-g2001', '-s', 'tb', '-o', out, tb, dut]);
+  const d = cosim.diff(c, run('vvp', ['-n', out]));
+  if (d) { differ++; console.log(`FAIL 比對 ${c.name}：${d}`); }
+}
+console.log(`${differ ? 'FAIL' : 'ok  '} 模擬器與 Verilog 逐拍比對：${cases.length - differ}/${cases.length} 個設計一致`);
+failed += differ;
 process.exitCode = failed ? 1 : 0;

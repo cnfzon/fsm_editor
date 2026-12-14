@@ -11,6 +11,7 @@ const cv = $('cv');
 const view = { x: 0, y: 0, k: 1 };  // 畫面左上角的世界座標、縮放
 let autoFit = true;                 // 使用者自己平移／縮放之後就不再自動置中
 let drag = null;
+let live = { state: -1, edge: null };   // 模擬中：目前的狀態、剛走過的跳轉
 
 /* ---------- 幾何 ---------- */
 const center = s => [s.x + NW / 2, s.y + NH / 2];
@@ -101,11 +102,20 @@ function draw() {
   h += '<path id="tmp" class="edge sel" style="display:none" marker-end="url(#ahs)"/>';
   cv.innerHTML = h;
   if (focusId != null) focusNode(focusId);
+  showLive();
 
   $('prio').innerHTML = m.priority.map((p, k) =>
     `<button type="button" data-prio="${k}">任何狀態：${esc(condShort(p.cond))} → S${p.target}${p.toggle ? `，再觸發回 S${p.back}` : ''}</button>`).join('');
 }
 function focusNode(i) { const el = cv.querySelector(`[data-node="${i}"]`); if (el) el.focus({ preventScroll: true }); }
+
+/* state = -1 代表沒有在模擬；edge 是「狀態:第幾條」 */
+function setLive(state, edge) { live = { state, edge }; showLive(); }
+function showLive() {
+  cv.classList.toggle('simming', live.state >= 0);
+  cv.querySelectorAll('[data-node]').forEach(n => n.classList.toggle('live', +n.dataset.node === live.state));
+  cv.querySelectorAll('[data-edge]').forEach(n => n.classList.toggle('took', n.dataset.edge === live.edge));
+}
 
 /* ---------- 視角 ---------- */
 function applyView() {
@@ -251,5 +261,5 @@ $('zin').onclick = () => zoomAt(1.2);
 $('zout').onclick = () => zoomAt(1 / 1.2);
 $('zfit').onclick = fit;
 
-FSM.canvas = { draw, fit, addState, removeSelected };
+FSM.canvas = { draw, fit, addState, removeSelected, setLive };
 })(globalThis);

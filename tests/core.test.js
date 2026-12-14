@@ -82,3 +82,41 @@ test('檢查：抓出常見錯誤', () => {
   assert.match(texts(two([{ cond: [P('pbp', 0)], to: 1 }], { cntBits: 4, cntShow: 'led10' })), /只顯示得下低 2 位元/);
   assert.match(texts(two([{ cond: [P('pbp', 0)], to: 1 }], { priority: [{ cond: [], target: 0 }] })), /優先條件 1 沒有條件/);
 });
+
+/* ---------- 模擬器 ---------- */
+const example = id => FSM.createSim(FSM.EXAMPLES.find(e => e.id === id).m);
+const run = (sim, sec, pb, sw) => { const ev = []; for (let i = 0; i < sec * 100; i++) ev.push(...sim.step(pb || 0, sw || 0)); return ev; };
+const tap = (sim, i, sw) => { sim.step(1 << i, sw || 0); sim.step(0, sw || 0); };
+
+test('模擬：停留時間準確到 10 ms', () => {
+  const s = example('traffic_light');
+  run(s, 4.99); assert.equal(s.regs.state, 0);
+  run(s, 0.02); assert.equal(s.regs.state, 1);
+  run(s, 2); assert.equal(s.regs.state, 2);
+});
+test('模擬：計數、顯示與 reset', () => {
+  const s = example('stopwatch');
+  tap(s, 0); run(s, 5.1);
+  assert.equal(s.regs.cnt, 5);
+  assert.deepEqual(s.leds(s.blink()), [1, 0, 1, 0]);
+  tap(s, 3);
+  assert.deepEqual([s.regs.state, s.regs.cnt], [0, 0]);
+});
+test('模擬：旗標記住請求，進入指定狀態才清除', () => {
+  const s = example('crosswalk');
+  tap(s, 0); assert.deepEqual([s.regs.state, s.regs.r[0]], [0, 1]);
+  run(s, 5); assert.equal(s.regs.state, 1);
+  run(s, 2); assert.deepEqual([s.regs.state, s.regs.r[0]], [2, 0]);
+});
+test('模擬：優先條件、再按一次返回，並回報走了哪一條', () => {
+  const s = example('rail_crossing');
+  const [e] = s.step(4, 0);
+  assert.deepEqual([e.from, e.to, e.via], [0, 4, { kind: 'priority', index: 0 }]);
+  s.step(0, 0); tap(s, 2);
+  assert.equal(s.regs.state, 0);
+});
+test('模擬：停不下來的設計會標示，而且不會卡死', () => {
+  const s = FSM.createSim(make({ states: [{ trans: [{ cond: [], to: 1 }] }, { trans: [{ cond: [], to: 0 }] }] }));
+  s.step(0, 0);
+  assert.equal(s.busy, true);
+});

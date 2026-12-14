@@ -43,8 +43,32 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
     <div class="tabs" role="tablist" aria-label="設定分頁">
       <button type="button" role="tab" id="itab-state" aria-controls="insp">狀態</button>
       <button type="button" role="tab" id="itab-global" aria-controls="insp">全域</button>
+      <button type="button" role="tab" id="itab-sim" aria-controls="sim">▶ 模擬</button>
     </div>
     <div id="insp" role="tabpanel"></div>
+    <div id="sim" role="tabpanel" aria-labelledby="itab-sim" hidden>
+      <div class="row">
+        <button type="button" id="sim-run">暫停</button>
+        <button type="button" id="sim-step" title="前進 10 ms">單步</button>
+        <button type="button" id="sim-power">重新上電</button>
+        <label class="speed">速度 <select id="sim-speed"><option value="0.2">0.2×</option><option value="1" selected>1×</option><option value="5">5×</option><option value="20">20×</option></select></label>
+      </div>
+      <div class="board">
+        <div id="sim-leds" class="four"></div>
+        <div id="sim-pbs" class="four"></div>
+        <div id="sim-sws" class="four"></div>
+      </div>
+      <p class="hint">按鈕要按住才算按著。鍵盤 1~4 是 PB0~PB3，5~8 是 SW0~SW3。</p>
+      <p id="sim-busy" class="busy" hidden>這個設計每個 clock 都在跳轉或計數，在板子上會快到看不清楚。請幫跳轉加上「按下瞬間」或「停留滿」這類條件。</p>
+      <dl class="regs">
+        <dt>目前狀態</dt><dd id="sim-state"></dd>
+        <dt>停留</dt><dd id="sim-t"></dd>
+        <dt>計數器 cnt</dt><dd id="sim-cnt"></dd>
+        <dt>旗標</dt><dd id="sim-flags"></dd>
+      </dl>
+      <h3>跳轉紀錄</h3>
+      <ol id="sim-log"></ol>
+    </div>
   </aside>
 
   <section class="output" aria-label="產生的 Verilog">
@@ -91,8 +115,13 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
       <li>點畫布上的方塊，在右邊改名稱、LED 和離開條件。</li>
       <li>從方塊右側的圓點拖到另一個方塊，新增一條跳轉，再到右邊選條件。拖回自己也可以。</li>
       <li>看下方的檢查結果，確認沒有問題。</li>
+      <li>切到右邊的「模擬」分頁，按畫面上的按鈕和開關，確認行為正確。</li>
       <li>下載 top.v 和 top.ucf，加進 ISE 專案。</li>
     </ol>
+
+    <h3>模擬</h3>
+    <p>不用板子也能測試設計。畫布會標出目前的狀態和剛走過的跳轉，下方列出跳轉紀錄。等待時間太長時，可以把速度調快。</p>
+    <p>模擬不包含按鈕彈跳和電路延遲，所以最後仍然要在板子上確認。</p>
 
     <h3>燒到 SP601</h3>
     <ol>
@@ -107,7 +136,7 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
       <thead><tr><th>條件</th><th>什麼時候成立</th><th>畫布簡寫</th></tr></thead>
       <tbody>
         <tr><td>PB 按下瞬間</td><td>按下去的那一刻，按著不放也只算一次</td><td><code>PB0↓</code></td></tr>
-        <tr><td>PB 這一刻沒按下</td><td>和「按下瞬間」搭配，排除兩顆同時按</td><td><code>非PB1↓</code></td></tr>
+        <tr><td>PB 這一刻沒按下</td><td>和「按下瞬間」搭配。只排除在同一個 clock 按下；用手按兩顆一定有先後，會以先按的為準</td><td><code>非PB1↓</code></td></tr>
         <tr><td>PB 按住中、沒有按住</td><td>看按鈕目前的位置</td><td><code>按住PB0</code></td></tr>
         <tr><td>PB 放開瞬間</td><td>放開的那一刻</td><td><code>PB0↑</code></td></tr>
         <tr><td>SW 在 ON、在 OFF</td><td>看開關目前的位置</td><td><code>SW0=1</code></td></tr>
@@ -132,6 +161,7 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
       <tbody>
         <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>復原</td></tr>
         <tr><td><kbd>Ctrl</kbd> + <kbd>Y</kbd></td><td>重做</td></tr>
+        <tr><td><kbd>1</kbd>~<kbd>4</kbd>、<kbd>5</kbd>~<kbd>8</kbd></td><td>模擬時按住 PB0~PB3、切換 SW0~SW3</td></tr>
         <tr><td>滑鼠滾輪</td><td>縮放畫布；拖曳空白處可平移</td></tr>
         <tr><td><kbd>Tab</kbd>、方向鍵</td><td>選到方塊、移動方塊</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>刪除選取的方塊</td></tr>
@@ -146,9 +176,11 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
 <script src="js/board-sp601.js"></script>
 <script src="js/verilog.js"></script>
 <script src="js/analyse.js"></script>
+<script src="js/simulator.js"></script>
 <script src="js/examples.js"></script>
 <script src="js/store.js"></script>
 <script src="js/canvas.js"></script>
+<script src="js/simpanel.js"></script>
 <script src="js/inspector.js"></script>
 <script src="js/app.js"></script>
 </body>

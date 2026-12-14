@@ -12,7 +12,7 @@
 
 1. Fork 這個專案，從 `main` 開一個分支。
 2. 直接用瀏覽器打開 `index.html` 開發，不需要安裝套件。
-3. 送出前執行 `npm test`。改到產生器的話，也請執行 `npm run sim`（需要 Icarus Verilog；沒有安裝的話，CI 會幫你跑）。
+3. 送出前執行 `npm test`。改到畫面的話，也請執行 `npm run test:ui`。改到產生器或模擬器的話，請執行 `npm run sim`（需要 Icarus Verilog；沒有安裝的話，CI 會幫你跑）。
 4. 開 pull request，說明改了什麼和為什麼。改到畫面請附截圖。
 
 模組的分工寫在[架構說明](docs/architecture.md)。
@@ -23,7 +23,7 @@
 - JavaScript 用一般的 `<script>`，不用 ES modules，因為瀏覽器不允許從 `file://` 載入模組。
 - 使用者輸入的文字放進 HTML 前一律經過 `FSM.esc()`。
 - 產生的程式以 Verilog-2001 為準，要能在 ISE 14.7 使用。
-- 改變產生器的行為時，請在 `tests/sim/` 加一個 testbench。
+- 產生器（`verilog.js`）和模擬器（`simulator.js`）的行為必須相同，請一起修改。新的行為請在 `tests/sim/` 加一個 testbench。
 
 ## 新增範例
 
@@ -45,7 +45,7 @@
 
 - `note` 要寫出哪一個是 reset，測試會檢查。
 - 條件的代號列在 [JSON 格式](docs/json-format.md)。
-- 在畫面上載入一次，確認標籤沒有互相遮住。
+- 在畫面上載入一次，確認標籤沒有互相遮住，並用「模擬」確認行為和 `note` 寫的一樣。
 - 把範例加進 [README.md](README.md) 的表格。
 
 ## 行為準則

@@ -4,23 +4,26 @@
 
 在瀏覽器裡拉方塊畫狀態圖，即時產生 Xilinx SP601 開發板可以合成的 Verilog。適合數位邏輯與 FPGA 課程練習有限狀態機（FSM）。
 
-![編輯器畫面：左邊是狀態圖和產生的 Verilog，右邊是設定](docs/images/editor-light.png)
+**[立即試用](https://cnfzon.github.io/fsm_editor/)**，不用安裝，也不需要開發板。
+
+![模擬密碼鎖：左邊的狀態圖標出目前狀態，右邊是可以操作的按鈕、開關和 LED](docs/images/simulator.png)
 
 ## 功能
 
 - 拖曳方塊和連線，條件包含按鈕、開關、停留秒數、計數器和旗標。
 - 每次修改都會更新 `top.v`，按鈕去彈跳、單脈衝和閃爍電路都已經包含在內。
+- 直接在瀏覽器裡模擬：按畫面上的按鈕和開關，看狀態怎麼跳、LED 怎麼亮。
 - 自動檢查走不到的狀態、沒有出口的狀態、永遠不成立的條件等問題。
 - 內建 14 個範例，每個都有板子上的操作說明。
 - 可以復原、重做，設計可存成 JSON 檔分享。
-- 不需要安裝，也不需要網路。設計只存在你的瀏覽器裡。
+- 下載後可以離線使用。設計只存在你的瀏覽器裡。
 
 ## 開始使用
 
-1. 下載這個專案：按 GitHub 頁面上的 **Code → Download ZIP**，或用 `git clone https://github.com/cnfzon/fsm_editor.git`。
-2. 用瀏覽器打開 `index.html`。
-3. 按「範例」，載入「按一下開燈，再按一下關燈」。
-4. 在下方下載 `top.v` 和 `top.ucf`，加進 ISE 專案。
+1. 打開[線上版](https://cnfzon.github.io/fsm_editor/)。要離線使用的話，按 GitHub 頁面上的 **Code → Download ZIP**，解壓縮後用瀏覽器打開 `index.html`。
+2. 按「範例」，載入「按一下開燈，再按一下關燈」。
+3. 切到右邊的「模擬」分頁，按 PB0 看燈的變化。
+4. 要燒到板子時，在下方下載 `top.v` 和 `top.ucf`，加進 ISE 專案。
 
 條件種類、進階功能和快捷鍵都寫在編輯器右上角的「說明」裡。
 
@@ -55,16 +58,18 @@
 
 - 只支援 SP601 的 4 顆按鈕、4 個開關和 4 顆 LED。
 - 最多 16 個狀態、2 個旗標、1 個最多 4 位元的計數器。
-- 自動測試涵蓋語法、合成前編譯和部分範例的模擬，不包含 ISE 合成和實機測試。
+- 模擬不包含按鈕彈跳和電路延遲。自動測試會逐拍比對模擬器和產生的 Verilog，但不包含 ISE 合成和實機測試。
+- 介面測試只在 Chrome 上執行。
 
 ## 開發
 
-核心是沒有相依套件的 HTML、CSS 和 JavaScript，改完重新整理瀏覽器就能看到結果。下面的指令需要 Node.js 20 以上：
+編輯器是沒有執行時相依套件的 HTML、CSS 和 JavaScript，改完重新整理瀏覽器就能看到結果。下面的指令需要 Node.js 20 以上：
 
 | 指令 | 用途 |
 | --- | --- |
 | `npm test` | 單元測試 |
-| `npm run sim` | 編譯全部範例並跑模擬，需要 [Icarus Verilog](https://steveicarus.github.io/iverilog/) |
+| `npm run test:ui` | 介面測試，要先執行 `npm ci` 和 `npm run build`，並安裝 Chrome |
+| `npm run sim` | 編譯全部範例、執行 testbench、比對模擬器和 Verilog，需要 [Icarus Verilog](https://steveicarus.github.io/iverilog/) |
 | `npm run build` | 產生單一檔案 `dist/fsm_editor.html`，方便複製到沒有網路的電腦 |
 | `npm run export` | 把全部範例輸出到 `build/verilog/` |
 

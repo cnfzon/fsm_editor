@@ -128,7 +128,7 @@ const LIST = [
   },
   {
     id: 'two_way_traffic', level: 'apply', title: '主幹道與支道號誌', learn: ['優先條件', '同時按鍵'],
-    note: 'SW0 撥到 ON 開機，LED0、LED1 交替慢閃。按 PB0 放行主幹道，按 PB1 放行支道，各快閃 1 秒。兩顆同時按不動作。PB3 是 reset。',
+    note: 'SW0 撥到 ON 開機，LED0、LED1 交替慢閃。按 PB0 放行主幹道，按 PB1 放行支道，各快閃 1 秒。先按的那顆優先。PB3 是 reset。',
     m: {
       priority: [{ cond: [P('nsw', 0)], target: 0, toggle: false, back: 0, note: 'SW0 關閉：任何狀態回到關閉' }],
       states: [

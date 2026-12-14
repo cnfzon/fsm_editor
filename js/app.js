@@ -86,6 +86,7 @@ $('theme').onclick = () => {
 };
 $('itab-state').onclick = () => FSM.inspector.show('state');
 $('itab-global').onclick = () => FSM.inspector.show('global');
+$('itab-sim').onclick = () => FSM.inspector.show('sim');
 $('prio').onclick = e => { if (e.target.closest('button')) FSM.inspector.show('global'); };
 
 /* 分頁列：左右鍵切換 */
@@ -144,6 +145,7 @@ store.on(reason => {
   }
   FSM.canvas.draw();
   if (reason === 'model') FSM.inspector.render();
+  FSM.simpanel.sync();
   renderOutput();
   $('title').textContent = store.m.title || '未命名設計';
   $('note').textContent = store.m.note;
