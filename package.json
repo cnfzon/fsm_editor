@@ -1,6 +1,6 @@
 {
   "name": "fsm-editor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Draw a finite state machine, get synthesizable Verilog for the Xilinx SP601 board",
   "license": "MIT",

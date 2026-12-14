@@ -218,6 +218,18 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; acce
 #code .n { color: var(--num); }
 #code .k { color: var(--kw); font-weight: 600; }
 
+.bar .tabs { min-width: 0; overflow-x: auto; }
+#wave-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.wave-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.wave-bar button { min-height: 30px; }
+#wave-follow[aria-pressed=true] { background: var(--acc-soft); border-color: var(--acc); }
+#wave-info { margin-left: auto; font-size: 13px; color: var(--mut); font-variant-numeric: tabular-nums; }
+#wave-box { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+#wave { display: block; width: 100%; cursor: crosshair; touch-action: pan-y; }
+#wave:focus-visible { outline-offset: -2px; }
+#wave-empty { padding: 20px 14px; color: var(--mut); }
+#wave-empty .link { min-height: 0; padding: 0; }
+
 /* ---------- 對話框 ---------- */
 dialog { width: min(880px, calc(100vw - 24px)); max-height: min(820px, calc(100vh - 24px)); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }
@@ -252,6 +264,9 @@ kbd { padding: 1px 6px; border: 1px solid var(--ctl); border-radius: 4px; font-s
 
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); max-width: calc(100vw - 32px); padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--panel); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 看波形時多留一點高度給下方 */
+.app.waving { grid-template-rows: minmax(0, 48fr) minmax(0, 52fr); }
 
 /* ---------- 窄螢幕：由上往下排，整頁捲動 ---------- */
 @media (max-width: 960px) {

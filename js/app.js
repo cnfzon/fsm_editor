@@ -20,10 +20,12 @@ const OUT = {
   top: { file: 'top.v', gen: () => FSM.genTop(store.m) },
   app: { file: 'app.v', gen: () => FSM.genApp(store.m) },
   ucf: { file: 'top.ucf', gen: () => FSM.board.UCF },
+  tb: { file: 'tb_top.v', gen: () => FSM.genTb(store.m, FSM.simpanel.recording()) },
+  wave: { file: 'fsm.vcd', gen: () => FSM.genVcd(store.m, FSM.simpanel.recording()) },
 };
 let out = 'top';
 
-const KEYWORDS = 'module|endmodule|input|output|wire|reg|parameter|localparam|always|posedge|negedge|or|begin|end|if|else|case|endcase|default|assign|genvar|generate|endgenerate|for|NET|LOC|IOSTANDARD';
+const KEYWORDS = 'module|endmodule|initial|integer|task|endtask|while|input|output|wire|reg|parameter|localparam|always|posedge|negedge|or|begin|end|if|else|case|endcase|default|assign|genvar|generate|endgenerate|for|NET|LOC|IOSTANDARD';
 const TOKEN = new RegExp(`(//.*|##.*)|(\\d*'[bdh][0-9a-fA-F_]+|\\b\\d+\\b)|\\b(${KEYWORDS})\\b`, 'g');
 /* 先切詞再跳脫，使用者輸入的文字不會變成標籤 */
 function highlight(src) {
@@ -35,14 +37,21 @@ function highlight(src) {
   return html + esc(src.slice(at));
 }
 function renderOutput() {
-  $('code').innerHTML = highlight(OUT[out].gen());
+  const wave = out === 'wave';
+  $('code').hidden = wave;
+  document.querySelector('.app').classList.toggle('waving', wave);
+  $('copy').hidden = wave;
+  $('download').textContent = wave ? '下載 VCD' : '下載';
+  if (!wave) $('code').innerHTML = highlight(OUT[out].gen());
   document.querySelectorAll('[data-out]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.out === out)));
   const w = FSM.analyse(store.m);
   $('checks').innerHTML = w.length
     ? `<p class="warn">檢查：有 ${w.length} 個地方要注意</p><ul>${w.map(x => `<li><button type="button" data-goto="${x.state}">${esc(x.text)}</button></li>`).join('')}</ul>`
     : '<p class="ok">檢查：沒有發現問題</p>';
 }
-document.querySelectorAll('[data-out]').forEach(b => { b.onclick = () => { out = b.dataset.out; renderOutput(); $('code').scrollTop = 0; }; });
+document.querySelectorAll('[data-out]').forEach(b => { b.onclick = () => { out = b.dataset.out; renderOutput(); FSM.wave.setShown(out === 'wave'); $('code').scrollTop = 0; }; });
+/* 錄到新的操作時更新 testbench；其他檔案不受模擬影響 */
+FSM.output = { refresh() { if (out === 'tb') renderOutput(); } };
 $('checks').onclick = e => {
   const b = e.target.closest('[data-goto]'); if (!b) return;
   const i = +b.dataset.goto;
@@ -67,7 +76,11 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('copy').onclick = () => copy(OUT[out].gen());
-$('download').onclick = () => download(OUT[out].file, OUT[out].gen());
+$('download').onclick = () => {
+  const r = FSM.simpanel.recording();
+  if (out === 'wave' && !(r && r.end)) { FSM.toast('還沒有波形，請先切到「模擬」分頁'); return; }
+  download(OUT[out].file, OUT[out].gen());
+};
 
 /* ---------- 工具列 ---------- */
 $('addst').onclick = () => FSM.canvas.addState();
@@ -83,6 +96,7 @@ $('theme').onclick = () => {
   const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('fsm-editor-theme', t); } catch (e) { /* 存不了就只在這次有效 */ }
+  FSM.wave.draw();
 };
 $('itab-state').onclick = () => FSM.inspector.show('state');
 $('itab-global').onclick = () => FSM.inspector.show('global');

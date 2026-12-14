@@ -23,7 +23,7 @@
 - JavaScript 用一般的 `<script>`，不用 ES modules，因為瀏覽器不允許從 `file://` 載入模組。
 - 使用者輸入的文字放進 HTML 前一律經過 `FSM.esc()`。
 - 產生的程式以 Verilog-2001 為準，要能在 ISE 14.7 使用。
-- 產生器（`verilog.js`）和模擬器（`simulator.js`）的行為必須相同，請一起修改。新的行為請在 `tests/sim/` 加一個 testbench。
+- 產生器（`verilog.js`）和模擬器（`simulator.js`）的行為必須相同，板子外殼（`board-sp601.js`）和 `testbench.js` 的 `createTop()` 也是，請一起修改。新的行為請在 `tests/sim/` 加一個 testbench。
 
 ## 新增範例
 

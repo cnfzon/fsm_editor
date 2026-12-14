@@ -129,6 +129,7 @@ function genApp(m) {
 
 function genTop(m) {
   const head = [
+    '`timescale 1ns/1ps',
     BAR,
     '//  SP601 top.v：由 FSM 方塊編輯器產生，搭配同時輸出的 top.ucf 使用',
     '//  A 段 = 題目邏輯（可以再手動修改）；B 段 = 板子外殼（只改「可調參數」）',

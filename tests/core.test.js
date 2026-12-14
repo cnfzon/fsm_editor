@@ -120,3 +120,40 @@ test('模擬：停不下來的設計會標示，而且不會卡死', () => {
   s.step(0, 0);
   assert.equal(s.busy, true);
 });
+
+/* ---------- 波形與 testbench ---------- */
+function record(id, script) {
+  const m = FSM.EXAMPLES.find(e => e.id === id).m, sim = FSM.createSim(m), rec = FSM.createRecorder();
+  rec.add(0, FSM.sample(sim, 0, 0));
+  script.forEach(([pb, sw, steps]) => { for (let i = 0; i < steps; i++) { sim.step(pb, sw); rec.add(sim.ms, FSM.sample(sim, pb, sw)); } });
+  return { m, rec };
+}
+test('錄製：只記改變的時間', () => {
+  const { rec } = record('led_toggle', [[0, 0, 10], [1, 0, 5], [0, 0, 10]]);
+  assert.deepEqual(rec.tracks.pb, [[0, 0], [110, 1], [160, 0]]);
+  assert.deepEqual(rec.tracks.state, [[0, 0], [110, 1]]);
+  assert.equal(rec.end, 250);
+});
+test('錄製：超過上限就停止', () => {
+  const rec = FSM.createRecorder(), s = { pb: 0, sw: 0, state: 0, cnt: 0, r0: 0, r1: 0, led: 0 };
+  rec.add(FSM.REC_MAX, s); rec.add(FSM.REC_MAX + 10, s);
+  assert.deepEqual([rec.end, rec.full], [FSM.REC_MAX, true]);
+});
+test('VCD：時間遞增，數值寬度正確', () => {
+  const { m, rec } = record('stopwatch', [[1, 0, 5], [0, 0, 320]]);
+  const vcd = FSM.genVcd(m, rec), times = [...vcd.matchAll(/^#(\d+)$/gm)].map(x => +x[1]);
+  assert.deepEqual(times, [...new Set(times)].sort((a, b) => a - b));
+  assert.equal(times[times.length - 1], rec.end);
+  assert.match(vcd, /\$var wire 4 \$ cnt \[3:0\] \$end/);
+  assert.match(vcd, /^b11 \$$/m);
+});
+test('testbench：太短的按壓會拉長，並檢查按下後的狀態', () => {
+  const { m, rec } = record('led_toggle', [[0, 0, 10], [1, 0, 1], [0, 0, 100]]);
+  const tb = FSM.genTb(m, rec);
+  assert.match(tb, /at\(110\); pb\[0\] = 1;/);
+  assert.match(tb, /at\(150\); pb\[0\] = 0;/);
+  assert.match(tb, /check\(4'd1, 4'd0, 4'b0001\)/);
+});
+test('testbench：沒有錄製時也能產生', () => {
+  assert.match(FSM.genTb(FSM.EXAMPLES[0].m, null), /還沒有錄到操作[\s\S]*PASS: 2 checks/);
+});

@@ -41,4 +41,17 @@ for (const c of cases) {
 }
 console.log(`${differ ? 'FAIL' : 'ok  '} 模擬器與 Verilog 逐拍比對：${cases.length - differ}/${cases.length} 個設計一致`);
 failed += differ;
+
+const tbs = cosim.tbCases();
+let broken = 0;
+for (const c of tbs) {
+  const [dut, tb, out] = ['top.v', 'tb_top.v', 'tb.vvp'].map(x => path.join(tmp, `${c.name}.${x}`));
+  fs.writeFileSync(dut, c.dut);
+  fs.writeFileSync(tb, c.tb.replace('$dumpfile("fsm.vcd")', '$dumpfile("/dev/null")'));
+  run('iverilog', ['-g2001', '-Wall', '-s', 'tb_top', '-o', out, tb, dut]);
+  const log = run('vvp', ['-n', out]);
+  if (!/^PASS/m.test(log)) { broken++; console.log(`FAIL 匯出的 testbench ${c.name}：\n${log.split('\n').slice(0, 5).join('\n')}`); }
+}
+console.log(`${broken ? 'FAIL' : 'ok  '} 匯出的 testbench：${tbs.length - broken}/${tbs.length} 個設計通過`);
+failed += broken;
 process.exitCode = failed ? 1 : 0;

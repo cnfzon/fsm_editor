@@ -11,14 +11,16 @@
 | `js/verilog.js` | 設計 → Verilog | 否 |
 | `js/analyse.js` | 設計檢查 | 否 |
 | `js/simulator.js` | 執行設計的模擬器 | 否 |
+| `js/testbench.js` | 錄製模擬過程、產生 VCD 和 testbench | 否 |
 | `js/examples.js` | 內建範例 | 否 |
 | `js/store.js` | 目前的設計、選取、復原與重做、瀏覽器存檔 | 只用 localStorage |
 | `js/canvas.js` | 狀態圖畫布 | 是 |
 | `js/simpanel.js` | 「模擬」分頁：畫面上的按鈕、開關、LED 和跳轉紀錄 | 是 |
+| `js/wave.js` | 「波形」分頁 | 是 |
 | `js/inspector.js` | 右側設定面板 | 是 |
 | `js/app.js` | 輸出區、工具列、對話框、啟動 | 是 |
 
-前六個檔案由瀏覽器和 Node 共用。測試與腳本透過 `scripts/load-core.js` 載入它們。
+前七個檔案由瀏覽器和 Node 共用。測試與腳本透過 `scripts/load-core.js` 載入它們。
 
 ## 資料流
 
@@ -54,20 +56,26 @@
 
 `npm run sim` 會把同一組隨機輸入送進 `clock()` 和產生的 Verilog，逐拍比較 state、t、cnt、旗標和 LED。亂數種子是固定的，所以失敗可以重現。
 
+## 波形與 testbench
+
+`simpanel.js` 每前進 10 ms 就把訊號交給 `createRecorder()`，只記下有改變的時間，最多錄 10 分鐘。波形和 VCD 直接使用這份紀錄。
+
+testbench 用 `CLK_HZ = 1000` 執行完整的 `top`，所以 1 個 clock 等於 1 ms，跑得快，時間也好讀。和畫面上的模擬相比，這裡多了開機重置和 20 ms 的去彈跳，跳轉時間會晚一點，所以預期值不能直接拿錄到的結果，而是由 `createTop()` 重新算出。它逐拍對應 `board-sp601.js` 的外殼，**改外殼時要一起改。**
+
 ## 測試
 
 - `tests/core.test.js`：產生器、匯入、檢查、模擬器和全部範例。
 - `tests/ui.js`：用 Chrome 操作開發版和單檔版。
 - `tests/sim/`：Verilog testbench，檔名就是範例的 id。除了 `led_toggle.v` 走完整的 `top`，其他都直接驅動 `app`，讓 1 個 clock 等於 10 ms。
 
-- `scripts/cosim.js`：模擬器與 Verilog 的逐拍比對。
+- `scripts/cosim.js`：模擬器與 Verilog 的逐拍比對，以及用真正的 `top.v` 執行匯出的 testbench。
 
 CI 會執行以上全部測試。
 
 ## 發版
 
 1. 更新 `package.json` 的版本和 `CHANGELOG.md`，合併到 `main`。
-2. 推送同版號的標籤，例如 `git tag v1.1.0 && git push origin v1.1.0`。
+2. 推送同版號的標籤，例如 `git tag v1.2.0 && git push origin v1.2.0`。
 
 `release.yml` 會重跑測試，通過後建立 release 並附上單檔版。線上版由 GitHub Pages 直接發布 `main`，不需要另外操作。
 

@@ -75,13 +75,29 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
     <div class="bar">
       <div class="tabs" role="tablist" aria-label="輸出檔案">
         <button type="button" role="tab" data-out="top" aria-controls="code">top.v</button>
-        <button type="button" role="tab" data-out="app" aria-controls="code">只看 module app</button>
+        <button type="button" role="tab" data-out="app" aria-controls="code">module app</button>
         <button type="button" role="tab" data-out="ucf" aria-controls="code">top.ucf</button>
+        <button type="button" role="tab" data-out="tb" aria-controls="code">testbench</button>
+        <button type="button" role="tab" data-out="wave" aria-controls="wave-panel">波形</button>
       </div>
       <div class="acts"><button type="button" id="copy">複製</button><button type="button" id="download" class="primary">下載</button></div>
     </div>
     <div id="checks"></div>
     <pre id="code" role="tabpanel" aria-label="程式碼" tabindex="0"></pre>
+    <div id="wave-panel" role="tabpanel" aria-label="波形" hidden>
+      <div class="wave-bar">
+        <button type="button" id="wave-out" aria-label="縮小時間" title="縮小時間">−</button>
+        <button type="button" id="wave-in" aria-label="放大時間" title="放大時間">＋</button>
+        <button type="button" id="wave-fit">看全部</button>
+        <button type="button" id="wave-follow" aria-pressed="true">跟著最新</button>
+        <label class="check"><input type="checkbox" id="wave-all"> 全部訊號</label>
+        <output id="wave-info"></output>
+      </div>
+      <div id="wave-box">
+        <p id="wave-empty">還沒有波形。<button type="button" class="link" id="wave-start">開始模擬</button>，操作按鈕和開關時就會錄下來。</p>
+        <canvas id="wave" tabindex="0" role="img" aria-label="模擬波形。左右鍵移動，加減鍵縮放。數值也列在模擬分頁的跳轉紀錄" hidden></canvas>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -121,7 +137,17 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
 
     <h3>模擬</h3>
     <p>不用板子也能測試設計。畫布會標出目前的狀態和剛走過的跳轉，下方列出跳轉紀錄。等待時間太長時，可以把速度調快。</p>
+    <p>想看波形，把下方切到「波形」分頁。拖曳可以左右移動，Ctrl + 滾輪縮放，點一下放基準線來量時間差。「下載 VCD」的檔案可以用 GTKWave 打開。</p>
     <p>模擬不包含按鈕彈跳和電路延遲，所以最後仍然要在板子上確認。</p>
+
+    <h3>用 testbench 在 ISim 看波形</h3>
+    <ol>
+      <li>在「模擬」分頁把想測的操作做一遍，再到下方的「testbench」分頁下載 tb_top.v。之後如果改了設計，要重新操作並下載。</li>
+      <li>在 ISE 用 Add Source 加入 tb_top.v，用途選 Simulation。</li>
+      <li>把 View 切到 Simulation，選 tb_top，執行 Simulate Behavioral Model。</li>
+      <li>ISim 預設只跑 1 微秒，請在 Console 輸入 <code>run all</code> 跑完。</li>
+    </ol>
+    <p>testbench 會重播你的操作，並檢查每次跳轉後的狀態、計數和 LED。全部正確時 Console 會顯示 PASS。</p>
 
     <h3>燒到 SP601</h3>
     <ol>
@@ -177,10 +203,12 @@ try { document.documentElement.dataset.theme = localStorage.getItem('fsm-editor-
 <script src="js/verilog.js"></script>
 <script src="js/analyse.js"></script>
 <script src="js/simulator.js"></script>
+<script src="js/testbench.js"></script>
 <script src="js/examples.js"></script>
 <script src="js/store.js"></script>
 <script src="js/canvas.js"></script>
 <script src="js/simpanel.js"></script>
+<script src="js/wave.js"></script>
 <script src="js/inspector.js"></script>
 <script src="js/app.js"></script>
 </body>

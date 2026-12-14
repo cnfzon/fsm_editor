@@ -99,4 +99,24 @@ function diff(c, stdout) {
   return i < 0 ? null : `clock ${i}（state t cnt r0 r1 led）Verilog: ${got[i]}  模擬器: ${c.expect[i]}`;
 }
 
-module.exports = { cases, diff };
+/*
+ * 匯出的 testbench：隨機操作一段時間，錄下來產生 tb_top.v。
+ * testbench 內的預期值由 createTop() 算出，真正的 top.v 必須全部通過。
+ */
+function tbCase(name, m, seed) {
+  const r = rng(seed), sim = FSM.createSim(m), rec = FSM.createRecorder();
+  let pb = 0, sw = 0;
+  for (let i = 0; i < 2500; i++) {
+    if (r.chance(0.03)) pb ^= 1 << r.int(4);
+    if (r.chance(0.005)) sw ^= 1 << r.int(4);
+    sim.step(pb, sw);
+    rec.add(sim.ms, FSM.sample(sim, pb, sw));
+  }
+  return { name, dut: FSM.genTop(m), tb: FSM.genTb(m, rec) };
+}
+const tbCases = () => [
+  ...FSM.EXAMPLES.map((e, i) => tbCase(e.id, e.m, 2000 + i)),
+  ...Array.from({ length: 30 }, (_, i) => tbCase(`random-${i}`, randomDesign(i), 7000 + i)),
+];
+
+module.exports = { cases, diff, tbCases };

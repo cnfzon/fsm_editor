@@ -2,6 +2,18 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依照[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.2.0] - 2026-12-14
+
+### 新增
+
+- 波形：模擬時自動錄下按鈕、開關、狀態、計數、旗標和 LED。可以縮放、拖曳、看任一時間的數值，也可以量時間差。
+- 下載 VCD 檔，用 GTKWave 等工具查看。
+- 產生 testbench：重播你在模擬中的操作，並自動檢查每次跳轉後的狀態、計數和 LED。可以在 ISim 或 Icarus Verilog 執行。
+
+### 變更
+
+- `top.v` 開頭加上 `timescale，讓它能和 testbench 一起模擬。合成結果不受影響。
+
 ## [1.1.0] - 2026-12-14
 
 ### 新增

@@ -13,6 +13,7 @@ Draw a state diagram in the browser and get Verilog you can synthesize for the X
 - Drag states and connect them. Conditions cover buttons, switches, dwell time, a counter and flags.
 - `top.v` updates on every edit and includes button debouncing, single-pulse detection and LED blinking.
 - Simulation in the browser: press the on-screen buttons and switches and watch the states and LEDs change.
+- Waveform viewer, VCD export and a self-checking testbench that replays what you did in the simulation.
 - Built-in checks find unreachable states, states with no exit and conditions that can never be true.
 - 14 examples, each with instructions for trying it on the board.
 - Undo, redo, and JSON files for sharing designs.
@@ -25,11 +26,13 @@ Draw a state diagram in the browser and get Verilog you can synthesize for the X
 3. Open the 模擬 (Simulate) tab on the right and press PB0.
 4. To use the board, download `top.v` and `top.ucf` from the lower panel and add both to an ISE project for Spartan6 XC6SLX16, package CSG324, speed -2.
 
+To view waveforms in ISim, download `tb_top.v` from the testbench tab, add it to the project as a simulation source, run Simulate Behavioral Model on `tb_top` and type `run all` in the console. It prints `PASS` when every check succeeds.
+
 ## Limits
 
 - SP601 only: 4 buttons, 4 switches and 4 LEDs.
 - Up to 16 states, 2 flags and one counter of up to 4 bits.
-- The simulation leaves out button bounce and circuit delays. Automated tests compare the simulator with the generated Verilog clock by clock, but do not cover ISE synthesis or real hardware.
+- The simulation leaves out button bounce and circuit delays. Automated tests compare the simulator with the generated Verilog clock by clock. ISE synthesis and the SP601 board are checked by hand by the maintainer, not by the automated tests.
 - Interface tests run in Chrome only.
 
 ## Development

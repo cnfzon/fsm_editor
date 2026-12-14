@@ -15,6 +15,7 @@ let shown = false, running = true;
 let pb = 0, sw = 0;
 let raf = 0, last = 0, debt = 0;             // 上一個畫面的時間、還沒跑的模擬時間（ms）
 let log = [];
+let rec = null;                     // 波形錄製（testbench.js）
 
 const range = [0, 1, 2, 3];
 $('sim-leds').innerHTML = range.map(i => `<span class="bulb" data-bulb="${i}"><i></i>LED${i}</span>`).join('');
@@ -29,6 +30,10 @@ function powerOn() {
   sim = FSM.createSim(store.m);
   sig = signature(store.m);
   debt = 0; log = [];
+  rec = FSM.createRecorder();
+  rec.add(0, FSM.sample(sim, 0, sw));
+  FSM.wave.setRecording(rec);
+  FSM.output.refresh();
   FSM.canvas.setLive(shown ? 0 : -1, null);
   renderLog();
   show();
@@ -41,6 +46,7 @@ function why(e) {
 }
 function advance() {
   const events = sim.step(pb, sw);
+  rec.add(sim.ms, FSM.sample(sim, pb, sw));
   if (!events.length) return;
   const e = events[events.length - 1];
   FSM.canvas.setLive(sim.regs.state, e.via.kind === 'trans' ? `${e.from}:${e.via.index}` : null);
@@ -84,6 +90,7 @@ function frame(now) {
     debt += Math.min(now - last, MAX_FRAME) * Number($('sim-speed').value);
     for (; debt >= 10; debt -= 10) advance();
     show();
+    FSM.wave.draw();
   }
   last = now;
   raf = requestAnimationFrame(frame);
@@ -94,6 +101,7 @@ function input(npb, nsw) {
   if (npb === pb && nsw === sw) return;
   pb = npb; sw = nsw;
   advance(); show(); showInputs();
+  FSM.wave.draw(); FSM.output.refresh();
 }
 const press = (i, down) => input(down ? pb | 1 << i : pb & ~(1 << i), sw);
 const flip = i => input(pb, sw ^ 1 << i);
@@ -126,11 +134,12 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { const i = keyTarget(e); if (i >= 0 && i < 4) { e.preventDefault(); press(i, false); } });
 root.addEventListener('blur', () => { if (sim && pb) input(0, sw); });   // 切到別的視窗時放開全部按鈕
 
-$('sim-run').onclick = () => { running = !running; showRun(); };
-$('sim-step').onclick = () => { advance(); show(); };
+$('sim-run').onclick = () => { running = !running; showRun(); FSM.output.refresh(); };
+$('sim-step').onclick = () => { advance(); show(); FSM.wave.draw(); };
 $('sim-power').onclick = powerOn;
 
 FSM.simpanel = {
+  recording: () => rec,
   /* 進入或離開「模擬」分頁 */
   setShown(v) {
     if (v === shown) return;
@@ -146,7 +155,7 @@ FSM.simpanel = {
   sync() {
     if (!sim) return;
     if (signature(store.m) !== sig) powerOn();
-    else show();
+    else { show(); FSM.wave.draw(); }
     showInputs();
   },
 };

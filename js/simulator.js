@@ -122,8 +122,8 @@ function createSim(m) {
         sim.busy = true;
       };
       sim.busy = false;
-      if (pb !== pbPrev || sw !== swPrev) { run(true, false); pbPrev = pb; swPrev = sw; settle(); }
       sim.ms += 10;
+      if (pb !== pbPrev || sw !== swPrev) { run(true, false); pbPrev = pb; swPrev = sw; settle(); }
       run(false, true);
       settle();
       return events;
