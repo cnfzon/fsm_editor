@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSM 方塊編輯器</title>
+<meta name="claude:search" content="A drag-and-drop finite state machine editor for an FPGA board with four buttons, four switches and four LEDs. You place state boxes on a green canvas, draw arrows between them, pick conditions such as button presses, switch positions or elapsed seconds, set each LED to on, off or blinking, and the page writes the matching Verilog top.v live. Similar to a state-diagram tool or block-based code generator, with presets from past lab exams.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#08130f);--ink:light-dark(#0c1f1a,#e6f1ec);--mut:light-dark(#4b605a,#9db3ab);--line:light-dark(#cfdcd7,#24403a);--g:#00463c;--lime:#e6f5c8;--cor:#ff6f59;--card:light-dark(#f4f8f6,#0f201b);--cv:light-dark(#0b5a4d,#06302a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,"Noto Sans TC",sans-serif;line-height:1.1;margin:0}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--cor)}
+select,input{min-height:44px;padding:0 8px;border:1px solid var(--line);background:var(--bg);border-radius:8px}
+:focus-visible{outline:3px solid var(--cor);outline-offset:2px}
+pre,.scroll{overflow-x:auto}code,pre{font-family:"JetBrains Mono",Consolas,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--g);color:#fff;padding:20px max(4vw,16px) 16px}
+.top h1{font-size:clamp(30px,4vw,44px)}
+.top p{margin:6px 0 14px;color:var(--lime);max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar select,.bar button{background:#fff;color:#0c1f1a;border-color:transparent}
+.bar button.pri{background:var(--cor);color:#1a0703}
+.bar label{color:var(--lime);font-size:14px}
+</style>
+<header class="top">
+  <h1>FSM 方塊編輯器</h1>
+  <p>拉方塊畫狀態圖，右邊設定離開條件和 LED，下方即時產生 SP601 通用版 top.v。從方塊右側的圓點拖到另一個方塊，就是新增一條跳轉。</p>
+  <div class="bar">
+    <label for="preset">範例</label>
+    <select id="preset"></select>
+    <button id="load" type="button">載入範例</button>
+    <button id="addst" type="button" class="pri">＋ 新增狀態</button>
+    <button id="undo" type="button">復原</button>
+  </div>
+</header>
+
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0;border-bottom:1px solid var(--line)}
+@media (max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.cvw{background:var(--cv);position:relative;overflow-x:auto}
+@media (max-width:760px){#cv{min-width:720px}.cvnote{position:static;padding:4px 12px 8px}}
+#cv{display:block;width:100%;height:auto;touch-action:none;user-select:none}
+.node rect.box{fill:#fff;stroke:#0c1f1a;stroke-width:1.5}
+.node.sel rect.box{stroke:var(--cor);stroke-width:4}
+.node text{font-family:"Inter Tight",Inter,"Noto Sans TC",sans-serif;fill:#0c1f1a}
+.node .sid{font-weight:700;font-size:18px}.node .snm{font-size:15px}
+.node .tag{font-size:13px;fill:var(--g)}
+.node{cursor:grab}.node:active{cursor:grabbing}
+.hd{fill:var(--lime);stroke:var(--g);stroke-width:2;cursor:crosshair}
+.led{stroke:#0c1f1a;stroke-width:1}
+.led.on{fill:var(--cor)}.led.off{fill:#e3e9e6}
+.led.b{fill:var(--cor);animation:bl var(--p) steps(1,end) infinite}
+.led.b.inv{animation-delay:calc(var(--p) / -2)}
+@keyframes bl{0%{fill-opacity:1}50%{fill-opacity:.12}}
+.edge,.elab,.prio{pointer-events:none}
+.edge{fill:none;stroke:var(--lime);stroke-width:2.2}
+.elab{font-size:15px;fill:#fff;paint-order:stroke;stroke:var(--cv);stroke-width:5px;stroke-linejoin:round;font-family:Inter,"Noto Sans TC",sans-serif}
+.prio{font-size:15px;fill:var(--lime);font-family:Inter,"Noto Sans TC",sans-serif}
+.cvnote{position:absolute;left:12px;bottom:8px;color:var(--lime);font-size:13px;margin:0}
+</style>
+<main class="work">
+  <div class="cvw">
+    <svg id="cv" viewBox="0 0 860 520" aria-label="狀態圖畫布"></svg>
+    <p class="cvnote">拖方塊移動；拖右側圓點連到別的方塊 = 新增跳轉；點方塊 = 在右邊編輯</p>
+  </div>
+  <style>
+  .insp{padding:16px max(2vw,16px) 24px;background:var(--bg)}
+  .insp h2{font-size:24px;margin:4px 0 10px}
+  .insp h3{font-size:17px;margin:18px 0 6px}
+  .insp .hint{color:var(--mut);font-size:14px;margin:2px 0 8px}
+  .f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+  .f label{font-size:14px;color:var(--mut)}
+  .leds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .leds label{display:grid;gap:2px;font-size:14px;color:var(--mut)}
+  .tr{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 10px;margin:8px 0}
+  .tr .no{font-weight:600;font-size:14px;color:var(--mut)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+  .chip{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--bg)}
+  .chip input[type=number]{width:5.5em}
+  #bs,#bm,#bf{width:6.5em}
+  input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cor);vertical-align:middle}
+  .and{font-size:14px;color:var(--mut)}
+  .x{min-width:44px;padding:0}
+  .sm{font-size:14px}
+  .sec{border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
+  </style>
+  <aside class="insp">
+    <div id="stbox"></div>
+    <div class="sec" id="glbox"></div>
+  </aside>
+</main>
+
+<style>
+.out{padding:24px max(4vw,16px) 32px;background:var(--bg)}
+.out h2{font-size:clamp(26px,3vw,34px);margin-bottom:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.tabs button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
+.tabs .cp{margin-left:auto;background:var(--cor);color:#1a0703;border-color:var(--cor)}
+#code{background:#06231e;color:#e6f5c8;padding:14px 16px;border-radius:10px;font-size:13.5px;line-height:1.5;max-height:560px;margin:0}
+#warn{margin:10px 0;padding:0;list-style:none}
+#warn li{border-left:4px solid var(--cor);background:var(--card);padding:6px 10px;margin:4px 0;font-size:15px}
+#warn li.ok{border-left-color:var(--g)}
+.how{color:var(--mut);font-size:15px;max-width:80ch}
+details{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+#json{width:100%;min-height:140px;font:13px/1.4 "JetBrains Mono",monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+</style>
+<section class="out">
+  <h2>產生的 Verilog</h2>
+  <p class="how">在 ISE：A 段可以直接取代通用版 top.v 的 module app（第一個 module 到第一個 endmodule）；或複製「完整 top.v」整份覆蓋。top.ucf 和 kit 的通用版相同，不用改。</p>
+  <ul id="warn"></ul>
+  <div class="tabs" role="group" aria-label="輸出">
+    <button type="button" id="tabA" aria-pressed="true">A 段（module app）</button>
+    <button type="button" id="tabT" aria-pressed="false">完整 top.v</button>
+    <button type="button" id="tabU" aria-pressed="false">top.ucf</button>
+    <button type="button" id="copy" class="cp">複製</button>
+  </div>
+  <pre id="code"></pre>
+  <details>
+    <summary>存檔與載入（JSON）</summary>
+    <p class="how">設計會自動記在這個瀏覽器。要換電腦或備份，按「產生」後複製；要還原就貼上再按「載入」。</p>
+    <textarea id="json" spellcheck="false" aria-label="設計 JSON"></textarea>
+    <div class="f"><button type="button" id="jgen">產生</button><button type="button" id="jcopy">複製</button><button type="button" id="jload">載入</button><span id="jmsg" class="sm"></span></div>
+  </details>
+</section>
+<script>
+{
+const SHELL = "// ==================================================================================\n// B. 板子外殼（只有下面「可調參數」可以改，其他不要動）\n// ==================================================================================\nmodule top (\n    input  wire       clk,      // V10, 27 MHz\n    input  wire [3:0] pb,       // PB0~PB3: P4 F6 E4 F5\n    input  wire [3:0] sw,       // SW0~SW3: D14 E12 F12 V13\n    output wire [3:0] led       // LED0~LED3: E13 C14 C4 A4\n);\n    parameter CLK_HZ = 27000000;\n\n    // ---- 可調參數（單位 ms）-------------------------------------------------------\n    //   閃爍：填「多久切換一次」。題目說「閃爍週期 1 秒」= 亮 0.5 滅 0.5 -> 填 500\n    localparam SLOW_MS = @SLOW@;               // slow：每 0.5 秒切換（1 Hz）\n    localparam MID_MS  = @MID@;               // mid ：每 0.25 秒切換（2 Hz）\n    localparam FAST_MS = @FAST@;               // fast：每 0.125 秒切換（4 Hz）\n    //   debounce：按鈕 / 開關要穩定多久才算數；按鈕彈跳嚴重就加長（最多約 600）\n    localparam DB_MS   = 20;\n    // ---------------------------------------------------------------------------------\n\n    localparam CYC_PER_MS = CLK_HZ / 1000;\n\n    reg [4:0] por_cnt = 5'd0;\n    wire por = ~por_cnt[4];\n    always @(posedge clk) if (por) por_cnt <= por_cnt + 1'b1;\n\n    reg [31:0] tcnt = 32'd0;\n    reg        tick = 1'b0;\n    always @(posedge clk)\n        if (por)                              begin tcnt <= 32'd0; tick <= 1'b0; end\n        else if (tcnt >= CYC_PER_MS * 10 - 1) begin tcnt <= 32'd0; tick <= 1'b1; end\n        else                                  begin tcnt <= tcnt + 1'b1; tick <= 1'b0; end\n\n    wire [3:0] pb_db, sw_db, pb_p, sw_p;\n    genvar i;\n    generate\n        for (i = 0; i < 4; i = i + 1) begin : io\n            debounce #(.N(CYC_PER_MS * DB_MS)) dbp (.clk(clk), .reset(por), .in(pb[i]), .out(pb_db[i]));\n            debounce #(.N(CYC_PER_MS * DB_MS)) dbs (.clk(clk), .reset(por), .in(sw[i]), .out(sw_db[i]));\n            one_pulse                          opp (.clk(clk), .reset(por), .in(pb_db[i]), .pulse(pb_p[i]));\n            one_pulse                          ops (.clk(clk), .reset(por), .in(sw_db[i]), .pulse(sw_p[i]));\n        end\n    endgenerate\n\n    wire slow, mid, fast;\n    blink #(.HALF(CYC_PER_MS * SLOW_MS)) b1 (.clk(clk), .reset(por), .q(slow));\n    blink #(.HALF(CYC_PER_MS * MID_MS))  b2 (.clk(clk), .reset(por), .q(mid));\n    blink #(.HALF(CYC_PER_MS * FAST_MS)) b3 (.clk(clk), .reset(por), .q(fast));\n\n    wire [3:0] app_led;\n    app u_app (.clk(clk), .por(por), .tick(tick),\n               .pb(pb_db), .pb_p(pb_p), .sw(sw_db), .sw_p(sw_p),\n               .slow(slow), .mid(mid), .fast(fast), .led(app_led));\n    assign led = app_led;\nendmodule\n\n// 去彈跳：輸入要連續穩定 N 拍才改變輸出（先兩級同步，避免亞穩態）\nmodule debounce #(parameter N = 540000) (input wire clk, input wire reset, input wire in, output reg out);\n    reg s1, s2; reg [23:0] cnt;\n    always @(posedge clk or posedge reset) begin\n        if (reset) begin s1 <= 1'b0; s2 <= 1'b0; out <= 1'b0; cnt <= 24'd0; end\n        else begin\n            s1 <= in; s2 <= s1;\n            if (s2 == out)           cnt <= 24'd0;\n            else if (cnt >= N - 1) begin out <= s2; cnt <= 24'd0; end\n            else                     cnt <= cnt + 1'b1;\n        end\n    end\nendmodule\n\n// 上升緣偵測：in 從 0 變 1 的那一拍 pulse = 1\nmodule one_pulse (input wire clk, input wire reset, input wire in, output wire pulse);\n    reg in_d;\n    always @(posedge clk or posedge reset) if (reset) in_d <= 1'b0; else in_d <= in;\n    assign pulse = in & ~in_d;\nendmodule\n\n// 方波：每 HALF 拍切換一次\nmodule blink #(parameter HALF = 13500000) (input wire clk, input wire reset, output reg q);\n    reg [31:0] cnt;\n    always @(posedge clk or posedge reset)\n        if (reset)                 begin cnt <= 32'd0; q <= 1'b0; end\n        else if (cnt >= HALF - 1)  begin cnt <= 32'd0; q <= ~q; end\n        else                       cnt <= cnt + 1'b1;\nendmodule\n";
+const UCF = "## SP601 universal pin file: 4 buttons, 4 DIP switches, 4 LEDs (same for every problem)\n## Pins from the SP601 Hardware User Guide (UG518). LVCMOS25 = ISE default.\n\nNET \"clk\"    LOC = V10 | IOSTANDARD = LVCMOS25;\n\n## Push buttons PB0~PB3 (pressed = 1)\nNET \"pb<0>\"  LOC = P4  | IOSTANDARD = LVCMOS25;\nNET \"pb<1>\"  LOC = F6  | IOSTANDARD = LVCMOS25;\nNET \"pb<2>\"  LOC = E4  | IOSTANDARD = LVCMOS25;\nNET \"pb<3>\"  LOC = F5  | IOSTANDARD = LVCMOS25;\n\n## DIP switch SW0~SW3 (ON = 1)\nNET \"sw<0>\"  LOC = D14 | IOSTANDARD = LVCMOS25;\nNET \"sw<1>\"  LOC = E12 | IOSTANDARD = LVCMOS25;\nNET \"sw<2>\"  LOC = F12 | IOSTANDARD = LVCMOS25;\nNET \"sw<3>\"  LOC = V13 | IOSTANDARD = LVCMOS25;\n\n## LED0~LED3\nNET \"led<0>\" LOC = E13 | IOSTANDARD = LVCMOS25;\nNET \"led<1>\" LOC = C14 | IOSTANDARD = LVCMOS25;\nNET \"led<2>\" LOC = C4  | IOSTANDARD = LVCMOS25;\nNET \"led<3>\" LOC = A4  | IOSTANDARD = LVCMOS25;\n";
+/*GEN-START*/
+const KINDS = {
+  pbp:  { label: '按一下 PB', idx: 4, code: i => `pb_p[${i}]`, short: i => `PB${i}↓` },
+  npbp: { label: '沒按 PB',   idx: 4, code: i => `!pb_p[${i}]`, short: i => `非PB${i}` },
+  pb:   { label: '按住 PB',   idx: 4, code: i => `pb[${i}]`, short: i => `按住PB${i}` },
+  npb:  { label: '沒按住 PB', idx: 4, code: i => `!pb[${i}]`, short: i => `沒按住PB${i}` },
+  pbr:  { label: '放開 PB',   idx: 4, code: i => `pb_r[${i}]`, short: i => `PB${i}↑` },
+  sw:   { label: 'SW ON',     idx: 4, code: i => `sw[${i}]`, short: i => `SW${i}=1` },
+  nsw:  { label: 'SW OFF',    idx: 4, code: i => `!sw[${i}]`, short: i => `SW${i}=0` },
+  swp:  { label: '撥到 ON 瞬間 SW', idx: 4, code: i => `sw_p[${i}]`, short: i => `SW${i}↑` },
+  swn:  { label: '撥到 OFF 瞬間 SW', idx: 4, code: i => `sw_n[${i}]`, short: i => `SW${i}↓` },
+  t:    { label: '停留秒數 ≥', idx: 0 },
+  cnt:  { label: '計數',       idx: 0 },
+  flag: { label: '旗標已設',   idx: 2, code: i => `r${i}`, short: i => `r${i}` },
+  nflag:{ label: '旗標未設',   idx: 2, code: i => `!r${i}`, short: i => `!r${i}` },
+};
+const LEDMODES = [
+  ['off', '滅', null], ['on', '亮', "1'b1"], ['slow', '慢閃', 'slow'], ['nslow', '慢閃（反相）', '~slow'],
+  ['mid', '中閃', 'mid'], ['nmid', '中閃（反相）', '~mid'], ['fast', '快閃', 'fast'], ['nfast', '快閃（反相）', '~fast'],
+];
+const ACTS = { none: '', inc: "cnt <= cnt + 1'b1;", dec: "cnt <= cnt - 1'b1;", clr: 'cnt <= 0;' };
+const RESETS = ['pb0', 'pb1', 'pb2', 'pb3', 'sw0', 'sw1', 'sw2', 'sw3'];
+
+function clean(s) { return String(s || '').replace(/[\r\n]+/g, ' ').replace(/\*\//g, '* /').trim(); }
+function ticks(sec) { return Math.max(0, Math.round(Number(sec || 0) * 100)); }
+function cntMax(m) { return (1 << m.cntBits) - 1; }
+
+function termCode(c, m) {
+  const k = KINDS[c.k];
+  if (!k) return "1'b1";
+  if (c.k === 't') return `t >= ${ticks(c.sec)}`;
+  if (c.k === 'cnt') {
+    const v = Math.min(cntMax(m), Math.max(0, Math.round(Number(c.v || 0))));
+    return `cnt ${c.op || '!='} ${m.cntBits}'d${v}`;
+  }
+  return k.code(c.i | 0);
+}
+function termShort(c) {
+  const k = KINDS[c.k];
+  if (!k) return '?';
+  if (c.k === 't') return `${Number(c.sec || 0)}s`;
+  if (c.k === 'cnt') return `cnt${c.op || '!='}${c.v | 0}`;
+  return k.short(c.i | 0);
+}
+function condCode(cond, m) {
+  if (!cond || !cond.length) return "1'b1";
+  return cond.map(c => termCode(c, m)).join(' && ');
+}
+function condShort(cond) { return (!cond || !cond.length) ? '直接' : cond.map(termShort).join(' 且 '); }
+function sName(i) { return 'S' + i; }
+
+function analyse(m) {
+  const warn = [];
+  const n = m.states.length;
+  const reach = new Set([0]); const stack = [0];
+  const pTargets = m.priority.flatMap(p => [p.target, p.toggle ? p.back : null]).filter(x => x != null);
+  pTargets.forEach(t => { if (!reach.has(t)) { reach.add(t); stack.push(t); } });
+  while (stack.length) {
+    const s = stack.pop();
+    (m.states[s]?.trans || []).forEach(tr => { if (!reach.has(tr.to)) { reach.add(tr.to); stack.push(tr.to); } });
+  }
+  m.states.forEach((st, i) => {
+    const nm = `${sName(i)}${st.name ? '（' + st.name + '）' : ''}`;
+    if (!reach.has(i)) warn.push(`${nm} 從 S0 走不到`);
+    const tr = st.trans || [];
+    const u = tr.findIndex(t => !t.cond || !t.cond.length);
+    if (u >= 0 && u < tr.length - 1) warn.push(`${nm} 第 ${u + 1} 條跳轉沒有條件，後面 ${tr.length - 1 - u} 條永遠不會被走到`);
+    if (!tr.length && !m.priority.length) warn.push(`${nm} 沒有離開條件，進去後會一直停在這裡`);
+    tr.forEach((t, j) => (t.cond || []).forEach(c => { if (c.k === 't' && ticks(c.sec) === 0) warn.push(`${nm} 第 ${j + 1} 條：停留 0 秒等於直接跳`); }));
+    tr.forEach((t, j) => { if (t.to >= n || t.to < 0) warn.push(`${nm} 第 ${j + 1} 條指向不存在的狀態`); });
+  });
+  const acts = {};
+  m.states.forEach((st, i) => (st.trans || []).forEach(t => {
+    if (!t.act || t.act === 'none') return;
+    const key = i + '>' + t.to;
+    if (acts[key] && acts[key] !== t.act) warn.push(`${sName(i)} → ${sName(t.to)} 有兩條跳轉設了不同的計數動作，只會留一個`);
+    acts[key] = t.act;
+  }));
+  if (n > 16) warn.push('超過 16 個狀態，state 要加寬（這個編輯器最多 16 個）');
+  return warn;
+}
+
+function genApp(m) {
+  const L = [];
+  const W = m.cntBits;
+  const rs = m.reset || 'pb3';
+  const rsig = rs.startsWith('pb') ? `pb[${rs[2]}]` : `sw[${rs[2]}]`;
+  const names = m.states.map((s, i) => `${sName(i)} = ${clean(s.name) || '?'}`);
+  L.push('// ==================================================================================');
+  L.push('// A. 題目邏輯（由 FSM 方塊編輯器產生）');
+  L.push(`//    狀態：${names.join('   ')}`);
+  L.push('// ==================================================================================');
+  L.push('module app (');
+  L.push('    input  wire       clk, por, tick,');
+  L.push('    input  wire [3:0] pb, pb_p, sw, sw_p,');
+  L.push('    input  wire       slow, mid, fast,');
+  L.push('    output reg  [3:0] led');
+  L.push(');');
+  L.push("    reg  [3:0] pb_d = 4'd0, sw_d = 4'd0;");
+  L.push('    always @(posedge clk) begin pb_d <= pb; sw_d <= sw; end');
+  L.push('    wire [3:0] pb_r = pb_d & ~pb;          // 按鈕放開瞬間');
+  L.push('    wire [3:0] sw_n = sw_d & ~sw;          // 開關撥回 OFF 瞬間');
+  L.push('');
+  L.push(`    // ① reset = ${rs.toUpperCase()}`);
+  L.push(`    wire rst = por | ${rsig};`);
+  L.push('');
+  L.push('    // ② 狀態（t 的單位是 10 ms：1 秒 = 100）');
+  const decl = m.states.map((s, i) => `${sName(i)} = 4'd${i}`);
+  for (let i = 0; i < decl.length; i += 5) L.push(`    localparam ${decl.slice(i, i + 5).join(', ')}${i + 5 < decl.length ? ',' : ';'}`.replace('localparam ', i ? '               ' : 'localparam '));
+  m.states.forEach((s, i) => { if (clean(s.name)) L.push(`    //   ${sName(i)}：${clean(s.name)}`); });
+  L.push('    reg [3:0]  state, next;');
+  L.push('    reg [15:0] t;');
+  L.push(`    reg [${W - 1}:0]  cnt;                       // 計數 0~${cntMax(m)}`);
+  L.push('    reg        r0, r1;                    // 旗標：記住請求');
+  L.push('');
+  L.push('    // ③ 下一個狀態');
+  L.push('    always @(*) begin');
+  L.push('        next = state;');
+  let ind = '        ';
+  m.priority.forEach((p, k) => {
+    const c = condCode(p.cond, m);
+    const tgt = p.toggle ? `(state == ${sName(p.target)}) ? ${sName(p.back)} : ${sName(p.target)}` : sName(p.target);
+    L.push(`${ind}${k ? 'else if' : 'if'} (${c})${p.toggle ? '' : ''}`);
+    L.push(`${ind}    next = ${tgt};${p.note ? '   // ' + clean(p.note) : ''}`);
+  });
+  if (m.priority.length) { L.push(`${ind}else`); ind += '    '; }
+  L.push(`${ind}case (state)`);
+  m.states.forEach((s, i) => {
+    const tr = (s.trans || []);
+    const u = tr.findIndex(t => !t.cond || !t.cond.length);
+    const used = u >= 0 ? tr.slice(0, u + 1) : tr;
+    const head = `${ind}    ${sName(i)}:`.padEnd(ind.length + 9);
+    const cm = clean(s.name) ? `   // ${clean(s.name)}` : '';
+    if (!used.length) { L.push(`${head};${cm}`); return; }
+    used.forEach((t, j) => {
+      const pre = j === 0 ? head : ' '.repeat(head.length);
+      const isLast = j === used.length - 1;
+      if (!t.cond || !t.cond.length) {
+        if (j === 0) L.push(`${pre}next = ${sName(t.to)};${cm}`);
+        else L.push(`${pre}else next = ${sName(t.to)};`);
+      } else {
+        L.push(`${pre}${j ? 'else if' : 'if'} (${condCode(t.cond, m)}) next = ${sName(t.to)};${j === 0 ? cm : ''}`);
+      }
+      void isLast;
+    });
+  });
+  L.push(`${ind}    default: next = S0;`);
+  L.push(`${ind}endcase`);
+  L.push('    end');
+  L.push('');
+  L.push('    // ④ 暫存器');
+  L.push('    always @(posedge clk) begin');
+  L.push('        if (rst) begin');
+  L.push("            state <= S0; t <= 16'd0; cnt <= 0; r0 <= 1'b0; r1 <= 1'b0;");
+  L.push('        end');
+  L.push('        else begin');
+  L.push('            state <= next;');
+  L.push("            if (next != state)              t <= 16'd0;");
+  L.push("            else if (tick && t != 16'hFFFF) t <= t + 1'b1;");
+  const seen = new Set();
+  m.states.forEach((s, i) => (s.trans || []).forEach(t => {
+    if (!t.act || t.act === 'none') return;
+    const key = i + '>' + t.to; if (seen.has(key)) return; seen.add(key);
+    L.push(`            if (state == ${sName(i)} && next == ${sName(t.to)}) ${ACTS[t.act]}`);
+  }));
+  m.flags.forEach((f, k) => {
+    (f.set || []).forEach(c => L.push(`            if (${termCode(c, m)}) r${k} <= 1'b1;`));
+    if (f.clear != null && f.clear >= 0) L.push(`            if (next == ${sName(f.clear)} && state != ${sName(f.clear)}) r${k} <= 1'b0;`);
+  });
+  L.push('        end');
+  L.push('    end');
+  L.push('');
+  L.push('    // ⑤ LED');
+  L.push('    always @(*) begin');
+  L.push("        led = 4'b0000;");
+  const disp = { none: null, led10: 'led[1:0]', led20: 'led[2:0]', led30: 'led[3:0]', led32: 'led[3:2]' }[m.cntShow || 'none'];
+  if (disp) L.push(`        ${disp} = cnt;`);
+  L.push('        case (state)');
+  m.states.forEach((s, i) => {
+    const parts = [];
+    (s.led || []).forEach((md, b) => {
+      if (disp && md === 'off') return;
+      const v = (LEDMODES.find(x => x[0] === md) || LEDMODES[0])[2];
+      if (v) parts.push(`led[${b}] = ${v};`);
+      else if (disp) parts.push(`led[${b}] = 1'b0;`);
+    });
+    if (!parts.length) return;
+    const head = `            ${sName(i)}:`.padEnd(21);
+    L.push(parts.length === 1 ? `${head}${parts[0]}` : `${head}begin ${parts.join(' ')} end`);
+  });
+  L.push('            default: ;');
+  L.push('        endcase');
+  L.push('    end');
+  L.push('endmodule');
+  return L.join('\n');
+}
+
+function genTop(m) {
+  const head = [
+    '// ==================================================================================',
+    '//  SP601 top.v —— 由 FSM 方塊編輯器產生；搭配 kit 的 top.ucf（ucf 不用改）',
+    '//  A 段 = 題目邏輯（可以再手動修改）；B 段 = 板子外殼（不要改）',
+    '// ==================================================================================',
+    '',
+  ].join('\n');
+  const sh = SHELL.replace('@SLOW@', m.blink.slow | 0 || 500).replace('@MID@', m.blink.mid | 0 || 250).replace('@FAST@', m.blink.fast | 0 || 125);
+  return head + genApp(m) + '\n\n' + sh;
+}
+/*GEN-END*/
+/*PRESETS-START*/
+const P = (k, i) => ({ k, i });
+const T = sec => ({ k: 't', sec });
+const base = o => Object.assign({ reset: 'pb3', cntBits: 2, cntShow: 'none', blink: { slow: 500, mid: 250, fast: 125 },
+  priority: [], flags: [{ set: [], clear: -1 }, { set: [], clear: -1 }] }, o);
+const PRESETS = {
+  final_traffic: { title: '去年期末：主幹道／支道號誌', m: base({
+    priority: [{ cond: [P('nsw', 0)], target: 0, note: 'SW0 關閉：任何狀態回到關閉' }],
+    states: [
+      { name: '關閉', x: 60, y: 200, led: ['off', 'off', 'off', 'off'], trans: [{ cond: [], to: 1, act: 'none' }] },
+      { name: '等待', x: 300, y: 200, led: ['slow', 'nslow', 'off', 'off'], trans: [
+        { cond: [P('pbp', 0), P('npbp', 1)], to: 2, act: 'none' }, { cond: [P('pbp', 1), P('npbp', 0)], to: 3, act: 'none' }] },
+      { name: '主幹道放行', x: 560, y: 80, led: ['fast', 'off', 'off', 'off'], trans: [{ cond: [T(1)], to: 1, act: 'none' }] },
+      { name: '支道放行', x: 560, y: 320, led: ['off', 'fast', 'off', 'off'], trans: [{ cond: [T(1)], to: 1, act: 'none' }] },
+    ] }) },
+  stepper: { title: '步進馬達（今年已考）', m: base({ reset: 'pb1',
+    states: [
+      { name: '00', x: 80, y: 80, led: ['off', 'off', 'off', 'off'], trans: [{ cond: [T(0.5), P('nsw', 0)], to: 1, act: 'none' }, { cond: [T(0.5), P('sw', 0)], to: 3, act: 'none' }] },
+      { name: '01', x: 460, y: 80, led: ['on', 'off', 'off', 'off'], trans: [{ cond: [T(0.5), P('nsw', 0)], to: 2, act: 'none' }, { cond: [T(0.5), P('sw', 0)], to: 0, act: 'none' }] },
+      { name: '11', x: 460, y: 330, led: ['on', 'on', 'off', 'off'], trans: [{ cond: [T(0.5), P('nsw', 0)], to: 3, act: 'none' }, { cond: [T(0.5), P('sw', 0)], to: 1, act: 'none' }] },
+      { name: '10', x: 80, y: 330, led: ['off', 'on', 'off', 'off'], trans: [{ cond: [T(0.5), P('nsw', 0)], to: 0, act: 'none' }, { cond: [T(0.5), P('sw', 0)], to: 2, act: 'none' }] },
+    ] }) },
+  w0608_people: { title: '6/8 門禁人數（計數）', m: base({ reset: 'pb2', cntBits: 3, cntShow: 'led20',
+    states: [
+      { name: '關門', x: 260, y: 200, led: ['off', 'off', 'off', 'off'], trans: [
+        { cond: [P('pbp', 0), P('npbp', 1), { k: 'cnt', op: '!=', v: 7 }], to: 1, act: 'none' },
+        { cond: [P('pbp', 1), P('npbp', 0), { k: 'cnt', op: '!=', v: 0 }], to: 2, act: 'none' }] },
+      { name: '要進入', x: 560, y: 70, led: ['off', 'off', 'off', 'on'], trans: [{ cond: [P('pbp', 1)], to: 0, act: 'inc' }] },
+      { name: '要離開', x: 560, y: 330, led: ['off', 'off', 'off', 'on'], trans: [{ cond: [P('pbp', 0)], to: 0, act: 'dec' }] },
+    ] }) },
+  rail_smart: { title: '智慧平交道（緊急切換）', m: base({
+    priority: [{ cond: [P('pbp', 2)], target: 4, toggle: true, back: 0, note: 'PB2 緊急：再按一次回正常' }],
+    states: [
+      { name: '正常', x: 60, y: 200, led: ['off', 'off', 'off', 'off'], trans: [{ cond: [P('pbp', 0)], to: 1, act: 'none' }] },
+      { name: '警告', x: 280, y: 60, led: ['slow', 'nslow', 'off', 'off'], trans: [{ cond: [T(3)], to: 2, act: 'none' }] },
+      { name: '火車通過', x: 540, y: 200, led: ['fast', 'nfast', 'on', 'off'], trans: [{ cond: [P('pbp', 1)], to: 3, act: 'none' }] },
+      { name: '安全確認', x: 280, y: 340, led: ['slow', 'nslow', 'on', 'off'], trans: [{ cond: [T(2)], to: 0, act: 'none' }] },
+      { name: '緊急', x: 560, y: 400, led: ['fast', 'nfast', 'on', 'on'], trans: [] },
+    ] }) },
+  smart_traffic: { title: '智慧紅綠燈（請求旗標）', m: base({
+    priority: [{ cond: [P('pbp', 2)], target: 6, note: 'PB2 緊急' }],
+    flags: [{ set: [P('pbp', 0)], clear: 2 }, { set: [P('pbp', 1)], clear: 4 }],
+    states: [
+      { name: '主幹道綠', x: 40, y: 200, led: ['on', 'off', 'off', 'off'], trans: [
+        { cond: [T(5), P('flag', 0)], to: 1, act: 'none' }, { cond: [T(5), P('flag', 1)], to: 1, act: 'none' }] },
+      { name: '主幹道黃', x: 250, y: 60, led: ['slow', 'off', 'off', 'off'], trans: [
+        { cond: [T(2), P('flag', 0)], to: 2, act: 'none' }, { cond: [T(2)], to: 4, act: 'none' }] },
+      { name: '支道綠', x: 480, y: 60, led: ['off', 'on', 'off', 'off'], trans: [{ cond: [T(5)], to: 3, act: 'none' }] },
+      { name: '支道黃', x: 680, y: 200, led: ['off', 'slow', 'off', 'off'], trans: [
+        { cond: [T(2), P('flag', 1)], to: 4, act: 'none' }, { cond: [T(2)], to: 0, act: 'none' }] },
+      { name: '行人通行', x: 480, y: 340, led: ['off', 'off', 'on', 'off'], trans: [{ cond: [T(3)], to: 5, act: 'none' }] },
+      { name: '行人倒數', x: 250, y: 340, led: ['off', 'off', 'fast', 'off'], trans: [{ cond: [T(2)], to: 0, act: 'none' }] },
+      { name: '緊急', x: 40, y: 400, led: ['on', 'off', 'off', 'fast'], trans: [{ cond: [T(6)], to: 0, act: 'none' }] },
+    ] }) },
+  blank: { title: '空白（只有 S0）', m: base({ states: [{ name: '初始', x: 80, y: 200, led: ['off', 'off', 'off', 'off'], trans: [] }] }) },
+};
+/*PRESETS-END*/
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const KEY = 'fsm-editor-v1';
+const NW = 170, NH = 78;
+let m, sel = 0, tab = 'A', undo = [];
+
+function load() {
+  try { const s = localStorage.getItem(KEY); if (s) { const o = JSON.parse(s); if (o && o.states && o.states.length) return o; } } catch (e) {}
+  return clone(PRESETS.final_traffic.m);
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) {} }
+function push() { undo.push(JSON.stringify(m)); if (undo.length > 60) undo.shift(); }
+function fix() {
+  m.flags = m.flags || [{ set: [], clear: -1 }, { set: [], clear: -1 }];
+  while (m.flags.length < 2) m.flags.push({ set: [], clear: -1 });
+  m.priority = m.priority || []; m.blink = m.blink || { slow: 500, mid: 250, fast: 125 };
+  m.cntBits = Math.min(4, Math.max(1, m.cntBits | 0 || 2)); m.cntShow = m.cntShow || 'none'; m.reset = m.reset || 'pb3';
+  m.states.forEach(s => { s.led = s.led || ['off', 'off', 'off', 'off']; s.trans = s.trans || []; });
+  if (sel >= m.states.length) sel = m.states.length - 1;
+}
+
+/* ---------- canvas ---------- */
+const cv = $('cv');
+const PER = { slow: 1, nslow: 1, mid: .5, nmid: .5, fast: .25, nfast: .25 };
+function center(s) { return [s.x + NW / 2, s.y + NH / 2]; }
+function clip(cx, cy, dx, dy) {
+  const hw = NW / 2 + 4, hh = NH / 2 + 4;
+  const k = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+  return [cx + dx * k, cy + dy * k];
+}
+function drawCanvas() {
+  const pairs = {};
+  m.states.forEach((s, i) => s.trans.forEach(t => {
+    if (t.to === i || !m.states[t.to]) return;
+    const k = i + '>' + t.to; (pairs[k] = pairs[k] || []).push(condShort(t.cond) + (t.act && t.act !== 'none' ? { inc: ' ／cnt+1', dec: ' ／cnt−1', clr: ' ／cnt=0' }[t.act] : ''));
+  }));
+  let h = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e6f5c8"/></marker></defs>';
+  if (m.priority.length) {
+    h += m.priority.map((p, k) => `<text class="prio" x="12" y="${24 + k * 20}">任何狀態：${esc(condShort(p.cond))} → S${p.target}${p.toggle ? `（已在 S${p.target} 則回 S${p.back}）` : ''}</text>`).join('');
+  }
+  Object.keys(pairs).forEach(k => {
+    const [a, b] = k.split('>').map(Number);
+    const A = m.states[a], B = m.states[b];
+    const [ax, ay] = center(A), [bx, by] = center(B);
+    const both = pairs[b + '>' + a];
+    let dx = bx - ax, dy = by - ay; const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len, off = both ? 22 : 0;
+    const [sx, sy] = clip(ax + nx * off, ay + ny * off, dx, dy);
+    const [ex, ey] = clip(bx + nx * off, by + ny * off, -dx, -dy);
+    const mx = (sx + ex) / 2 + nx * off * .6, my = (sy + ey) / 2 + ny * off * .6;
+    h += `<path class="edge" d="M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}" marker-end="url(#ah)"/>`;
+    const lab = pairs[k].join(' ／ ');
+    h += `<text class="elab" x="${mx + nx * 8}" y="${my + ny * 8 + 5}" text-anchor="middle">${esc(lab.length > 34 ? lab.slice(0, 33) + '…' : lab)}</text>`;
+  });
+  m.states.forEach((s, i) => {
+    const leds = s.led.map((md, b) => {
+      const cls = md === 'off' ? 'off' : md === 'on' ? 'on' : 'b' + (md[0] === 'n' ? ' inv' : '');
+      const p = PER[md] ? `style="--p:${PER[md]}s"` : '';
+      return `<circle class="led ${cls}" ${p} cx="${s.x + 20 + b * 22}" cy="${s.y + 58}" r="7"/>`;
+    }).join('');
+    const loop = s.trans.some(t => t.to === i) ? `<text class="tag" x="${s.x + NW - 8}" y="${s.y + 62}" text-anchor="end">↺ 自己</text>` : '';
+    h += `<g class="node${i === sel ? ' sel' : ''}" data-node="${i}">
+      <rect class="box" x="${s.x}" y="${s.y}" width="${NW}" height="${NH}" rx="12"/>
+      <text class="sid" x="${s.x + 12}" y="${s.y + 25}">S${i}</text>
+      <text class="snm" x="${s.x + 46}" y="${s.y + 25}">${esc((s.name || '').slice(0, 7))}</text>
+      ${i === 0 ? `<text class="tag" x="${s.x + NW - 10}" y="${s.y + 22}" text-anchor="end">起始</text>` : ''}
+      ${leds}${loop}
+      <circle class="hd" data-hd="${i}" cx="${s.x + NW}" cy="${s.y + NH / 2}" r="10"><title>拖到別的方塊：新增跳轉</title></circle>
+    </g>`;
+  });
+  h += '<line id="tmp" class="edge" x1="0" y1="0" x2="0" y2="0" style="display:none" marker-end="url(#ah)"/>';
+  cv.innerHTML = h;
+}
+function pt(e) { const p = cv.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(cv.getScreenCTM().inverse()); }
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  const hd = e.target.closest('[data-hd]'); const nd = e.target.closest('[data-node]');
+  if (hd) { const i = +hd.dataset.hd; const s = m.states[i]; drag = { mode: 'link', i, x0: s.x + NW, y0: s.y + NH / 2 }; cv.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+  if (nd) {
+    const i = +nd.dataset.node, p = pt(e), s = m.states[i];
+    if (sel !== i) { sel = i; renderInsp(); }
+    push(); drag = { mode: 'move', i, dx: p.x - s.x, dy: p.y - s.y, moved: false };
+    cv.setPointerCapture(e.pointerId); drawCanvas(); e.preventDefault();
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return; const p = pt(e);
+  if (drag.mode === 'move') {
+    const s = m.states[drag.i];
+    s.x = Math.round(Math.min(860 - NW, Math.max(0, p.x - drag.dx))); s.y = Math.round(Math.min(520 - NH, Math.max(0, p.y - drag.dy)));
+    drag.moved = true; drawCanvas();
+  } else {
+    const l = $('tmp'); l.style.display = ''; l.setAttribute('x1', drag.x0); l.setAttribute('y1', drag.y0); l.setAttribute('x2', p.x); l.setAttribute('y2', p.y);
+  }
+});
+cv.addEventListener('pointerup', e => {
+  if (!drag) return;
+  if (drag.mode === 'link') {
+    const p = pt(e); const j = m.states.findIndex(s => p.x >= s.x && p.x <= s.x + NW && p.y >= s.y && p.y <= s.y + NH);
+    if (j >= 0) { push(); m.states[drag.i].trans.push({ cond: [{ k: 'pbp', i: 0 }], to: j, act: 'none' }); sel = drag.i; renderAll(); }
+    else drawCanvas();
+  } else if (!drag.moved) undo.pop();
+  else { save(); }
+  drag = null;
+});
+
+/* ---------- inspector ---------- */
+const kindOpts = (cur, allow) => Object.keys(KINDS).filter(k => !allow || allow.includes(k)).map(k => `<option value="${k}"${k === cur ? ' selected' : ''}>${KINDS[k].label}</option>`).join('');
+const stOpts = (cur, extra) => (extra || '') + m.states.map((s, i) => `<option value="${i}"${i === cur ? ' selected' : ''}>S${i} ${esc(s.name || '')}</option>`).join('');
+function chip(c, scope, ci, allow) {
+  const k = KINDS[c.k] || KINDS.pbp;
+  let p = '';
+  if (k.idx) p = `<select data-sc="${scope}" data-ci="${ci}" data-f="i" aria-label="編號">${Array.from({ length: k.idx }, (_, n) => `<option value="${n}"${(c.i | 0) === n ? ' selected' : ''}>${c.k.includes('flag') ? 'r' : c.k.includes('sw') ? 'SW' : 'PB'}${n}</option>`).join('')}</select>`;
+  else if (c.k === 't') p = `<input type="number" step="0.1" min="0" value="${esc(c.sec)}" data-sc="${scope}" data-ci="${ci}" data-f="sec" aria-label="秒數"> 秒`;
+  else if (c.k === 'cnt') p = `<select data-sc="${scope}" data-ci="${ci}" data-f="op" aria-label="比較">${['!=', '==', '<', '>=', '>', '<='].map(o => `<option${o === (c.op || '!=') ? ' selected' : ''}>${o}</option>`).join('')}</select><input type="number" min="0" value="${esc(c.v)}" data-sc="${scope}" data-ci="${ci}" data-f="v" aria-label="數值">`;
+  return `<span class="chip"><select data-sc="${scope}" data-ci="${ci}" data-f="k" aria-label="條件種類">${kindOpts(c.k, allow)}</select>${p}<button type="button" class="x" data-delc="${scope}" data-ci="${ci}" aria-label="刪除條件">×</button></span>`;
+}
+const chipList = (arr, scope, sep, allow) => (arr.length ? arr.map((c, ci) => chip(c, scope, ci, allow)).join(`<span class="and">${sep}</span>`) : '<span class="and">沒有條件 = 直接成立</span>');
+function listOf(scope) {
+  const [t, a] = scope.split(':'); const n = +a;
+  if (t === 't') return m.states[sel].trans[n].cond;
+  if (t === 'p') return m.priority[n].cond;
+  return m.flags[n].set;
+}
+function renderInsp() {
+  const s = m.states[sel];
+  const acts = [['none', '不計數'], ['inc', '計數 +1'], ['dec', '計數 −1'], ['clr', '計數歸 0']];
+  $('stbox').innerHTML = `
+    <h2>S${sel} 狀態設定</h2>
+    <div class="f"><label for="stname">名稱</label><input id="stname" value="${esc(s.name)}" placeholder="例：等待"></div>
+    <h3>這個狀態的 LED</h3>
+    <div class="leds">${s.led.map((md, b) => `<label>LED${b}<select data-led="${b}">${LEDMODES.map(([v, l]) => `<option value="${v}"${v === md ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+    <h3>離開條件</h3>
+    <p class="hint">由上往下檢查，先成立的那條先走；同一條裡的條件要「全部成立」。</p>
+    ${s.trans.map((t, j) => `<div class="tr">
+      <div class="no">第 ${j + 1} 條</div>
+      <div class="chips">${chipList(t.cond, 't:' + j, '且')}<button type="button" class="sm" data-addc="t:${j}">＋ 條件</button></div>
+      <div class="f"><label for="to${j}">→ 去</label><select id="to${j}" data-to="${j}">${stOpts(t.to)}</select>
+        <select data-act="${j}" aria-label="計數動作">${acts.map(([v, l]) => `<option value="${v}"${v === (t.act || 'none') ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <button type="button" class="x" data-up="${j}" aria-label="上移">↑</button><button type="button" class="x" data-dn="${j}" aria-label="下移">↓</button><button type="button" class="sm" data-deltr="${j}">刪除</button></div>
+    </div>`).join('')}
+    <div class="f"><button type="button" id="addtr">＋ 新增跳轉</button>${m.states.length > 1 ? '<button type="button" id="delst">刪除這個狀態</button>' : ''}</div>`;
+  const flagAllow = ['pbp', 'pbr', 'swp', 'swn', 'pb', 'sw', 'nsw'];
+  $('glbox').innerHTML = `
+    <h2>全域設定</h2>
+    <div class="f"><label for="rst">reset</label><select id="rst">${RESETS.map(r => `<option value="${r}"${r === m.reset ? ' selected' : ''}>${r.toUpperCase()}${r.startsWith('pb') ? '（按住）' : '（ON）'}</option>`).join('')}</select></div>
+    <h3>優先條件</h3>
+    <p class="hint">寫在 case 前面：不管在哪個狀態，成立就立刻跳過去（緊急、系統開關）。</p>
+    ${m.priority.map((p, k) => `<div class="tr"><div class="chips">${chipList(p.cond, 'p:' + k, '且')}<button type="button" class="sm" data-addc="p:${k}">＋ 條件</button></div>
+      <div class="f"><label>→ 去</label><select data-pto="${k}" aria-label="優先條件目標">${stOpts(p.target)}</select>
+      <label><input type="checkbox" data-ptg="${k}"${p.toggle ? ' checked' : ''}> 已在那裡再觸發就回</label><select data-pbk="${k}" aria-label="切換回去的狀態">${stOpts(p.back | 0)}</select>
+      <button type="button" class="sm" data-delp="${k}">刪除</button></div></div>`).join('')}
+    <div class="f"><button type="button" id="addp">＋ 新增優先條件</button></div>
+    <h3>旗標（記住請求）</h3>
+    <p class="hint">按下時先記住，等到進入指定狀態才清掉；條件裡用「旗標已設」判斷。</p>
+    ${m.flags.map((f, k) => `<div class="tr"><div class="no">r${k}：下列任一發生就設定</div>
+      <div class="chips">${chipList(f.set, 'f:' + k, '或', flagAllow)}<button type="button" class="sm" data-addc="f:${k}">＋ 觸發</button></div>
+      <div class="f"><label>進入</label><select data-fcl="${k}" aria-label="清除旗標的狀態">${stOpts(f.clear, `<option value="-1"${f.clear < 0 ? ' selected' : ''}>（不清除）</option>`)}</select><label>時清除</label></div></div>`).join('')}
+    <h3>計數器 cnt</h3>
+    <div class="f"><label for="cb">位元數</label><select id="cb">${[1, 2, 3, 4].map(n => `<option value="${n}"${n === m.cntBits ? ' selected' : ''}>${n}（0~${(1 << n) - 1}）</option>`).join('')}</select>
+      <label for="cs">顯示在</label><select id="cs">${[['none', '不顯示'], ['led10', 'LED1~0'], ['led20', 'LED2~0'], ['led32', 'LED3~2'], ['led30', 'LED3~0']].map(([v, l]) => `<option value="${v}"${v === m.cntShow ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <h3>閃爍速度（多久切換一次，ms）</h3>
+    <div class="f"><label for="bs">慢</label><input id="bs" type="number" min="10" value="${m.blink.slow}"><label for="bm">中</label><input id="bm" type="number" min="10" value="${m.blink.mid}"><label for="bf">快</label><input id="bf" type="number" min="10" value="${m.blink.fast}"></div>`;
+}
+function renderCode() {
+  const w = analyse(m);
+  $('warn').innerHTML = w.length ? w.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="ok">沒有發現問題：每個狀態都走得到，也都有離開條件。</li>';
+  $('code').textContent = tab === 'A' ? genApp(m) : tab === 'T' ? genTop(m) : UCF;
+  ['A', 'T', 'U'].forEach(k => $('tab' + k).setAttribute('aria-pressed', String(k === tab)));
+}
+function renderAll() { fix(); drawCanvas(); renderInsp(); renderCode(); save(); }
+function soft() { drawCanvas(); renderCode(); save(); }
+
+/* ---------- inspector events ---------- */
+const ins = document.querySelector('.insp');
+ins.addEventListener('focusin', e => { if (e.target.matches('input[type=number],#stname')) push(); });
+ins.addEventListener('input', e => {
+  const el = e.target, s = m.states[sel];
+  if (el.id === 'stname') { s.name = el.value; return soft(); }
+  if (el.dataset.sc && el.type === 'number') { const c = listOf(el.dataset.sc)[+el.dataset.ci]; c[el.dataset.f] = el.value === '' ? 0 : Number(el.value); return soft(); }
+  const b = { bs: 'slow', bm: 'mid', bf: 'fast' }[el.id]; if (b) { m.blink[b] = Math.max(10, Number(el.value) || 10); return soft(); }
+});
+ins.addEventListener('change', e => {
+  const el = e.target, s = m.states[sel], d = el.dataset;
+  if (el.type === 'number' || el.id === 'stname') return;
+  push();
+  if (d.led) s.led[+d.led] = el.value;
+  else if (d.sc) {
+    const c = listOf(d.sc)[+d.ci];
+    if (d.f === 'k') { Object.keys(c).forEach(x => delete c[x]); c.k = el.value; if (el.value === 't') c.sec = 1; else if (el.value === 'cnt') { c.op = '!='; c.v = 0; } else c.i = 0; }
+    else if (d.f === 'i') c.i = +el.value; else if (d.f === 'op') c.op = el.value;
+  }
+  else if (d.to) s.trans[+d.to].to = +el.value;
+  else if (d.act) s.trans[+d.act].act = el.value;
+  else if (d.pto) m.priority[+d.pto].target = +el.value;
+  else if (d.ptg) m.priority[+d.ptg].toggle = el.checked;
+  else if (d.pbk) m.priority[+d.pbk].back = +el.value;
+  else if (d.fcl) m.flags[+d.fcl].clear = +el.value;
+  else if (el.id === 'rst') m.reset = el.value;
+  else if (el.id === 'cb') m.cntBits = +el.value;
+  else if (el.id === 'cs') m.cntShow = el.value;
+  renderAll();
+});
+ins.addEventListener('click', e => {
+  const el = e.target.closest('button'); if (!el) return;
+  const s = m.states[sel], d = el.dataset;
+  push();
+  if (d.addc) listOf(d.addc).push(d.addc[0] === 'f' ? { k: 'pbp', i: 0 } : { k: 'pbp', i: 0 });
+  else if (d.delc) listOf(d.delc).splice(+d.ci, 1);
+  else if (d.up) { const j = +d.up; if (j > 0) [s.trans[j - 1], s.trans[j]] = [s.trans[j], s.trans[j - 1]]; }
+  else if (d.dn) { const j = +d.dn; if (j < s.trans.length - 1) [s.trans[j + 1], s.trans[j]] = [s.trans[j], s.trans[j + 1]]; }
+  else if (d.deltr) s.trans.splice(+d.deltr, 1);
+  else if (d.delp) m.priority.splice(+d.delp, 1);
+  else if (el.id === 'addtr') s.trans.push({ cond: [{ k: 'pbp', i: 0 }], to: sel === 0 ? Math.min(1, m.states.length - 1) : 0, act: 'none' });
+  else if (el.id === 'addp') m.priority.push({ cond: [{ k: 'pbp', i: 2 }], target: m.states.length - 1, toggle: false, back: 0 });
+  else if (el.id === 'delst') delState(sel);
+  else { undo.pop(); return; }
+  renderAll();
+});
+function delState(i) {
+  const re = v => (v === i ? -1 : v > i ? v - 1 : v);
+  m.states.splice(i, 1);
+  m.states.forEach(s => { s.trans = s.trans.filter(t => t.to !== i); s.trans.forEach(t => { t.to = re(t.to); }); });
+  m.priority = m.priority.filter(p => p.target !== i); m.priority.forEach(p => { p.target = re(p.target); p.back = Math.max(0, re(p.back)); });
+  m.flags.forEach(f => { f.clear = f.clear === i ? -1 : re(f.clear); });
+  sel = Math.max(0, i - 1);
+}
+
+/* ---------- toolbar / output ---------- */
+$('preset').innerHTML = Object.keys(PRESETS).map(k => `<option value="${k}">${esc(PRESETS[k].title)}</option>`).join('');
+$('load').onclick = () => { push(); m = clone(PRESETS[$('preset').value].m); sel = 0; renderAll(); };
+$('addst').onclick = () => {
+  if (m.states.length >= 16) return;
+  push(); const n = m.states.length;
+  m.states.push({ name: '', x: 40 + (n * 190) % 660, y: 30 + Math.floor(n / 4) * 120 % 420, led: ['off', 'off', 'off', 'off'], trans: [] });
+  sel = n; renderAll();
+};
+$('undo').onclick = () => { if (!undo.length) return; m = JSON.parse(undo.pop()); renderAll(); };
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.target.matches('input,textarea')) { e.preventDefault(); $('undo').click(); } });
+$('tabA').onclick = () => { tab = 'A'; renderCode(); };
+$('tabT').onclick = () => { tab = 'T'; renderCode(); };
+$('tabU').onclick = () => { tab = 'U'; renderCode(); };
+async function copyText(txt, btn) {
+  const old = btn.textContent;
+  try { await navigator.clipboard.writeText(txt); btn.textContent = '已複製'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('code')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = '已選取，按 Ctrl+C'; }
+  setTimeout(() => { btn.textContent = old; }, 1600);
+}
+$('copy').onclick = e => copyText($('code').textContent, e.currentTarget);
+$('jgen').onclick = () => { $('json').value = JSON.stringify(m, null, 1); $('jmsg').textContent = ''; };
+$('jcopy').onclick = e => { if (!$('json').value) $('jgen').click(); copyText($('json').value, e.currentTarget); };
+$('jload').onclick = () => {
+  try { const o = JSON.parse($('json').value); if (!o.states || !o.states.length) throw 0; push(); m = o; sel = 0; renderAll(); $('jmsg').textContent = '已載入'; }
+  catch (e) { $('jmsg').textContent = 'JSON 格式不對，沒有載入'; }
+};
+
+m = load(); renderAll();
+
+}
+</script>
+</body>
+</html>
