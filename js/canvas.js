@@ -256,7 +256,8 @@ cv.addEventListener('keydown', e => {
   else if (e.key === 'Delete') { e.preventDefault(); store.sel = i; removeSelected(); focusNode(store.sel); }
 });
 
-new ResizeObserver(() => { if (autoFit) fit(); else applyView(); }).observe(cv);
+// 瀏覽器可能在 store.init() 之前就先排版，這時還沒有設計可以畫
+new ResizeObserver(() => { if (!store.m) return; if (autoFit) fit(); else applyView(); }).observe(cv);
 $('zin').onclick = () => zoomAt(1.2);
 $('zout').onclick = () => zoomAt(1 / 1.2);
 $('zfit').onclick = fit;
